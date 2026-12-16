@@ -171,6 +171,94 @@ def test_catalog_is_bound_to_active_owner_and_local_media(client, prepared, monk
     assert "reading" not in client.get(url).json()["overlays"][0]
 
 
+def test_offline_publication_is_pinned_to_pixels_position_owner_year_and_revision(prepared, tmp_path):
+    from app.database import SessionLocal
+    from app.models import FarmMembership, Photo, PhotoAsset, Property
+    from app.services.published_library import Approval, export_library, photo_lock
+
+    folder, manifest = prepared
+    root = folder.parent.parent
+    original = manifest["photo_sources"][0]
+    report = manifest["report"]
+    day = original["day"]
+    preview = folder / (manifest["preview_hashes"]["second"] + ".webp")
+    with SessionLocal() as db:
+        photo = db.get(Photo, original["photo_id"])
+        prop = db.get(Property, photo.property_id)
+        reference = f"{prop.komm}-{prop.gnr}/{prop.bnr}/{prop.fnr}"
+        web = db.scalar(select(PhotoAsset).filter_by(photo_id=photo.id, kind="web"))
+        path = root / web.path
+        exif = Image.Exif()
+        exif[315] = "Hidden photographer"
+        Image.new("RGB", (600, 400), (120, 125, 130)).save(path, exif=exif)
+        web.checksum = checksum(path.read_bytes())
+        db.flush()
+        item = dict(
+            id="internal-id", label="Hidden operator", propertyReference=reference,
+            imageUrl=f"/app/dev-overlays/{preview.name}", capturedDate=day,
+            bounds=dict(north=12, south=11, east=3, west=2), opacity=1,
+            reading=dict(
+                day=day, prepared_on=report["prepared_on"], source_sha256=checksum(preview.read_bytes()),
+                width=48, height=25, resolution_cm=10, alpha_percent=90, brightness=120, green_percent=28,
+                points=1, land=[dict(code=1, cells=1)], drainage=[dict(code=2, cells=1)], survey_years=[],
+                low_m=20, median_m=25, high_m=30, slope_deg=3, weather=report["weather"][1], stations=report["stations"],
+            ),
+        )
+        catalog = folder / "catalog.json"
+        catalog.write_text(json.dumps(dict(property_key=folder.name, model_url="/app/private.glb", overlays=[item])))
+        approval = Approval(
+            year=photo.captured_date.year, property_id=prop.id, property_key=folder.name,
+            revision=(folder / "current").read_text().strip(), catalog=checksum(catalog.read_bytes()),
+            photo_locks=[photo_lock(photo.source_hash, web.checksum, photo.lat, photo.lng)], tiles={},
+        )
+        published = tmp_path / "public"
+        result = export_library(db, approval, root, root, folder, published)
+        assert result == dict(photos=1, overlays=1, tiles=0)
+        body = (published / "library.json").read_text()
+        document = json.loads(body)
+        assert set(document) == {"year", "images", "report", "captures", "overlays"}
+        assert document["report"] == report
+        capture, = document["captures"]
+        assert capture["lat"] == round(photo.lat, 6) and capture["lng"] == round(photo.lng, 6)
+        assert set(capture) == {"lat", "lng", "src", "thumb"}
+        for secret in (photo.id, photo.notes, photo.source_filename, photo.source_hash, folder.name, reference,
+                       web.path, web.checksum, "internal-id", "Hidden operator", "private.glb", "Manuelt funn"):
+            assert secret not in body
+        for image in published.rglob("*.webp"):
+            assert b"Hidden photographer" not in image.read_bytes()
+            with Image.open(image) as rendered:
+                assert not rendered.getexif() and not {"icc_profile", "exif", "xmp"}.intersection(rendered.info)
+        with pytest.raises(FileExistsError):
+            export_library(db, approval, root, root, folder, published)
+
+        def reject(name, **change):
+            out = tmp_path / name
+            with pytest.raises(ValueError):
+                export_library(db, approval.model_copy(update=change), root, root, folder, out)
+            assert not (out / "library.json").exists()
+
+        reject("other-year", year=approval.year + 1)
+        reject("other-property", property_key="1" * 64)
+        reject("other-report", revision="2" * 64)
+        reject("other-catalog", catalog="3" * 64)
+        reject("unlisted-tile", tiles={"0/1/0/0.webp": "4" * 64})
+        previous = photo.lat
+        photo.lat += 0.01
+        db.flush()
+        reject("moved")
+        photo.lat = previous
+        db.flush()
+        approved_image = path.read_bytes()
+        path.write_bytes(b"changed after review")
+        reject("changed")
+        path.write_bytes(approved_image)
+        membership = db.scalar(select(FarmMembership).filter_by(farm_id=prop.farm_id, user_id=prop.user_id))
+        membership.status = "revoked"
+        db.flush()
+        reject("wrong-owner")
+        assert (published / "library.json").read_text() == body
+
+
 def test_wrong_property_or_inactive_membership_cannot_read(client, prepared):
     from app.database import SessionLocal
     from app.models import Farm, FarmMembership, Photo, Property

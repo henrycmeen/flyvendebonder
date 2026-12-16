@@ -10,9 +10,13 @@ const sharedIcons = [
 ]
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  root: mode === 'reader' ? path.resolve(__dirname, 'reader') : __dirname,
   base: '/app/',
-  build: { copyPublicDir: false },
+  build: {
+    copyPublicDir: false,
+    ...(mode === 'reader' && { outDir: path.resolve(__dirname, 'dist/reader'), emptyOutDir: true }),
+  },
   plugins: [
     react(),
     {
@@ -42,4 +46,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
