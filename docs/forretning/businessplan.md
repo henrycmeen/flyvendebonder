@@ -1,5 +1,10 @@
 # Flyvendebønder – enkel forretningsskisse
 
+> **Historisk forretningsskisse.** Fra 16. desember 2026 prioriterer vi
+> konkrete oppgaver på Meen gård. Vi måler nytten i arbeidet på gården.
+> Tjenestepakkene og salgsmålene nedenfor er tidligere forslag.
+> Se [gjeldende retning](../../GOVERNANCE.md) og [planen for V3](https://github.com/henrycmeen/flyvendebonder/issues/339).
+
 ## Bakgrunn
 
 - Du har lang erfaring med droneflyging over egen gård, og ønsker nå å teste en modell som kan skaleres til flere gårder i Norge.  
