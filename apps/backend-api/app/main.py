@@ -69,6 +69,10 @@ async def request_context_middleware(request: Request, call_next):
 
         if response is not None:
             response.headers["X-Request-ID"] = request_id
+            # Include missing, stale and denied reports, even when a dependency rejected access.
+            if path.startswith(f"{settings.api_prefix}/library/"):
+                response.headers["Cache-Control"] = "private, no-store"
+                response.headers.add_vary_header("Cookie")
             logger.info(
                 "Request ferdig",
                 extra={

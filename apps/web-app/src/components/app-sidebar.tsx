@@ -1,12 +1,13 @@
+import { isLibraryView, type LibraryView } from "@/lib/library-view";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { Images, Import, Map as MapIcon, Route, Settings2, Trees } from "lucide-react";
 
-import { PropertyHero3D } from "@/components/property-hero-3d";
+import { LibraryModel } from "@/components/property-hero-3d";
 import { MobileDock, Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import type { ProfileResponse } from "@/types";
 
-type AppView = "map" | "planning" | "album" | "orthophotos" | "forest" | "import" | "video" | "settings";
+type AppView = "map" | "planning" | LibraryView | "forest" | "import" | "video" | "settings";
 
 interface AppSidebarProps {
   profile: ProfileResponse | null;
@@ -55,7 +56,7 @@ function SidebarNavigation({
           </SidebarMenuButton>
         </SidebarMenuItem>
         <SidebarMenuItem>
-          <SidebarMenuButton active={activeView === "album" || activeView === "orthophotos"} closeOnClick onClick={() => onChangeView("album")} className="fb-sidebar-menu-button h-11 rounded-xl px-3.5 text-[14px] font-medium">
+          <SidebarMenuButton active={isLibraryView(activeView)} closeOnClick onClick={() => onChangeView("album")} className="fb-sidebar-menu-button h-11 rounded-xl px-3.5 text-[14px] font-medium">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-fb-text-secondary">
               <Images className="h-4 w-4 shrink-0" />
             </span>
@@ -108,7 +109,7 @@ export function AppSidebar({
   return (
     <Sidebar mobileDock={<MobileDock activeView={activeView} onChangeView={onChangeView} onOpenMapFilters={onOpenMapFilters} embedded />}>
       <SidebarHeader className="fb-sidebar-header px-5">
-        {isMobile ? <div className="fb-mobile-menu-hero" aria-hidden="true"><PropertyHero3D profile={profile} variant="menu" /></div> : <div className="flex items-center gap-2">
+        {isMobile ? <div className="fb-mobile-menu-hero" aria-hidden="true"><LibraryModel profile={profile} variant="menu" /></div> : <div className="flex items-center gap-2">
           <a href={import.meta.env.BASE_URL} className="fb-sidebar-brand flex min-w-0 items-center gap-3 py-1 pl-3 pr-1 text-fb-text-primary">
             <span
               className={cn(
@@ -131,7 +132,7 @@ export function AppSidebar({
 
       <SidebarFooter className="fb-sidebar-footer space-y-3 px-5">
         {!isMobile && activeView !== "settings" && <div className="fb-sidebar-profile-hero" aria-hidden="true">
-          <PropertyHero3D profile={profile} variant="sidebar" />
+          <LibraryModel profile={profile} variant="sidebar" />
         </div>}
         <SidebarMenuButton
           active={activeView === "settings"}

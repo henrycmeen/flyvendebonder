@@ -16,7 +16,8 @@ concurrency:
 jobs:
   backend-python39:
     name: backend-python39
-    runs-on: ubuntu-latest
+    # setup-python publishes Linux x64 builds of Python 3.9 through Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Check out repository

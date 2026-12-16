@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet.markercluster";
 
@@ -13,7 +13,8 @@ import {
 import { photoAnalysisTarget, photoViewHeading, validMapPoint } from "@/lib/photo-map-geometry";
 import { formatPropertyReference } from "@/lib/formatters";
 import { BASE_MAP_STYLES, type BaseMapStyle } from "@/lib/map-styles";
-import { DEV_ORTHOPHOTO_OVERLAYS, type OrthophotoOverlayDefinition } from "@/lib/orthophoto-overlays";
+import { CatalogContext } from "@/lib/library-catalog";
+import type { OrthophotoOverlayDefinition } from "@/lib/orthophoto-overlays";
 import { seasonFromCapturedDate, type SeasonOrMixed } from "@/lib/season-theme";
 
 interface MapCanvasProps {
@@ -119,7 +120,7 @@ function escapeHtmlAttribute(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function isForestOverlay(overlay: (typeof DEV_ORTHOPHOTO_OVERLAYS)[number]): boolean {
+function isForestOverlay(overlay: OrthophotoOverlayDefinition): boolean {
   const text = `${overlay.id} ${overlay.label}`.toLocaleLowerCase("nb-NO");
   return text.includes("skog");
 }
@@ -489,6 +490,7 @@ export function MapCanvas({
   onBaseMapTileError,
   onDropMissingVideoArtifact,
 }: MapCanvasProps) {
+  const { overlays: libraryOverlays } = useContext(CatalogContext);
   const mapElementRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersRef = useRef<L.MarkerClusterGroup | null>(null);
@@ -842,7 +844,7 @@ export function MapCanvas({
     if (!showForestLayer) return;
 
     const propertyReferences = new Set(properties.map((property) => formatPropertyReference(property)));
-    const forestOverlays = DEV_ORTHOPHOTO_OVERLAYS.filter(
+    const forestOverlays = libraryOverlays.filter(
       (overlay) => propertyReferences.has(overlay.propertyReference) && isForestOverlay(overlay),
     );
 
@@ -865,11 +867,11 @@ export function MapCanvas({
       });
       layer.addTo(forestLayer);
     });
-  }, [properties, showForestLayer]);
+  }, [properties, showForestLayer, libraryOverlays]);
 
   useEffect(() => {
     if (!mapRef.current || !focusedOrthophotoId) return;
-    const overlay = DEV_ORTHOPHOTO_OVERLAYS.find((item) => item.id === focusedOrthophotoId);
+    const overlay = libraryOverlays.find((item) => item.id === focusedOrthophotoId);
     if (!overlay) return;
     const bounds = L.latLngBounds(
       [overlay.bounds.south, overlay.bounds.west],
@@ -877,7 +879,7 @@ export function MapCanvas({
     );
     if (!bounds.isValid()) return;
     mapRef.current.fitBounds(bounds.pad(0.12), { animate: true });
-  }, [focusedOrthophotoId, orthophotoFocusToken]);
+  }, [focusedOrthophotoId, orthophotoFocusToken, libraryOverlays]);
 
   useEffect(() => {
     if (!mapRef.current) return;
