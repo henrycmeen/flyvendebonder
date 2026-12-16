@@ -314,19 +314,27 @@ def library_folder(db: Session, root: Path, prop: Property, owner_id: int) -> Op
     return folder
 
 
-def library_analysis(db: Session, root: Path, prop: Property, owner_id: int) -> Optional[dict]:
-    """Read one immutable revision. A missing or stale approval never falls back to another property."""
-    folder = library_folder(db, root, prop, owner_id)
-    if folder is None:
-        return None
+def verified_manifest(
+    db: Session, folder: Path, prop: Property, expected_revision: Optional[str] = None,
+) -> Optional[Manifest]:
     current = folder / "current"
     if not current.exists():
         return None
     revision = _read(current, 65).decode("ascii").strip()
+    _check(expected_revision is None or revision == expected_revision)
     _check(re.fullmatch(r"[0-9a-f]{64}", revision) is not None)
     manifest = Manifest.model_validate_json(_read(folder / f"{revision}.json", 4 * 1024 * 1024, revision))
     _verify_manifest(manifest, property_key(prop))
     _verify_photos(db, prop, manifest)
+    return manifest
+
+
+def library_analysis(db: Session, root: Path, prop: Property, owner_id: int) -> Optional[dict]:
+    """Read one immutable revision. A missing or stale approval never falls back to another property."""
+    folder = library_folder(db, root, prop, owner_id)
+    manifest = verified_manifest(db, folder, prop) if folder is not None else None
+    if manifest is None:
+        return None
     # Keep source IDs, checksums, file paths and coordinates entirely server-side.
     return {
         "property_id": prop.id,

@@ -77,7 +77,7 @@ function Legend({ context, layer }: { context: Report["pair"]["context"]; layer:
   );
 }
 
-export function OrthoComparison({ analysis }: { analysis: Analysis }) {
+export function OrthoComparison({ analysis }: { analysis: Pick<Analysis, "images" | "report"> }) {
   const { report, images } = analysis;
   const { first, second, context, metrics } = report.pair;
   const [layer, setLayer] = useState<Layer>("plain");

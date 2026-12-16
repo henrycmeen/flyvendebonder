@@ -1,5 +1,8 @@
 # Private analyser i Bibliotek
 
+Dette gjelder eierens interne katalog. [Offentlig lesevisning](publisert-bibliotek.md)
+bruker en separat, manuelt godkjent kopi uten tilgang til disse API-rutene.
+
 Fanen **Analyser** viser et kontrollert ortofotopar og målinger fra enkeltbilder.
 Åpne et ortofoto for å velge et punkt og bytt dato for å beholde samme utsnitt.
 Bare hele meterruter med gyldige piksler i begge originalene gir punktverdier.

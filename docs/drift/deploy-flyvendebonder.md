@@ -1,9 +1,15 @@
 # Deploy-flyt for flyvendebønder.no
 
+For nettsteder med [offentlig lesevisning](publisert-bibliotek.md) må
+leseklienten, valgt datautgave og Caddy-reglene prøves samlet. Den interne
+piloten skal forbli på loopback. Tidligere utrullinger med en generell API-proxy
+er ikke gyldige offentlige tilbakeføringsmål.
+
 ## Forutsetninger
 - SSH alias `macmini` fungerer.
 - Remote webroot finnes: `/Users/henrymeen/srv/www/flyvendebonder/`.
-- Backend API kjører som egen LaunchAgent-prosess på Mac mini (`127.0.0.1:8787`) bak Caddy `/api/*`.
+- Backend API kjører som egen LaunchAgent på Mac mini (`127.0.0.1:8787`).
+  Fra leserens vertsnavn går bare helsesjekken dit.
 
 ## Staging
 Bygg en lokal staging-kopi med riktig URL-struktur:
@@ -66,13 +72,16 @@ Den kjører nå både backend og webroot:
    ./scripts/deploy-flyvendebonder.sh --local --dest /Users/henrymeen/srv/www/flyvendebonder/
    ```
 6. Skriver deployet commit og UTC-tid til `/deployment.json`.
-7. Verifiserer offentlig `/api/v1/health`, `/app/` og `/deployment.json` før jobben blir grønn.
+7. Verifiserer eierpilot på loopback, offentlig versjon, helse, leseklient,
+   publiserte bilder og avvisning av private ruter og skriving. Flyten
+   oppretter ingen ny datautgave. Kontroller at jobben og runneren er aktive
+   før du regner med automatisk utrulling.
 
 ### Manuell rollback
 
-Start `Deploy live from main` manuelt i GitHub Actions og fyll inn `ref` med
-commit-SHA-en eller taggen til en tidligere grønn deploy. Workflowen sjekker ut
-den valgte revisjonen og kjører samme backend-, webroot- og live-smoke-løype.
+Ved aktivert workflow kan `Deploy live from main` startes manuelt med `ref`
+for en tidligere grønn, leserkompatibel utgave. Behold de restriktive
+webserverreglene. Se egen rutine for tilbakeføring av publiserte data.
 
 Siste deployede commit kan leses fra:
 
@@ -167,8 +176,9 @@ python rebuild_derivatives.py --workers 1
 - `/app/` åpner uten 404 på assets.
 - `/info/` åpner infosiden uten 404 på CSS/video.
 - `/api/v1/health` svarer `ok`.
-- `GET /api/v1/photos/page?...` returnerer `next_cursor`.
-- Asset-respons har forventet `Cache-Control` for `thumb/web` og `original`.
+- `GET /api/v1/photos/page`, profil og originale medier blir avvist offentlig.
+- Publisert katalog og bilder har `Cache-Control: private, no-store`.
+- Test privat paginering og de ordinære medierutene separat, bare lokalt.
 
 ## Smoke-check før deploy
 1. Kjør backend-smoketest:
@@ -176,7 +186,7 @@ python rebuild_derivatives.py --workers 1
 cd apps/backend-api
 python3 -m pytest -q tests/test_smoke.py
 ```
-2. Kjør end-to-end sjekk av API og frontend:
+2. Kjør end-to-end sjekk av intern API og frontend på isolert testserver:
 ```bash
 ./scripts/smoke-flyvendebonder.sh
 ```

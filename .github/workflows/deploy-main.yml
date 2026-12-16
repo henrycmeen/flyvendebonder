@@ -61,6 +61,12 @@ jobs:
         working-directory: apps/web-app
         run: npm ci
 
+      - name: Require a reader-compatible release before replacing the site
+        run: |
+          test -f apps/web-app/reader/index.html
+          test -f scripts/smoke-published-library.py
+          test -s "$HOME/srv/apps/flyvendebonder/published/current/library.json"
+
       - name: Deploy backend locally
         run: ./scripts/deploy-backend-macmini.sh
 
@@ -73,20 +79,16 @@ jobs:
           DEPLOYED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           printf '{"sha":"%s","deployed_at":"%s"}\n' "$DEPLOYED_SHA" "$DEPLOYED_AT" > "$DEST/deployment.json"
 
-      - name: Verify live health and app
+      - name: Verify the open pilot on loopback and enforce denials on the public reader
         env:
           LIVE_BASE_URL: https://xn--flyvendebnder-jnb.no
+          PILOT_URL: http://127.0.0.1:8787
           EXPECT_OPEN_ACCESS: "true"
           DEPLOY_REF: ${{ inputs.ref || '' }}
         run: |
-          HEALTH_PAYLOAD="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 "$LIVE_BASE_URL/api/v1/health")"
-          python3 -c 'import json, sys; payload=json.loads(sys.argv[1]); assert payload.get("status") == "ok", payload' "$HEALTH_PAYLOAD"
           if [[ -z "$DEPLOY_REF" || "$DEPLOY_REF" == "main" ]]; then
-            SESSION_PAYLOAD="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 "$LIVE_BASE_URL/api/v1/admin/session")"
-            python3 -c 'import json, os, sys; payload=json.loads(sys.argv[1]); expected=os.environ["EXPECT_OPEN_ACCESS"] == "true"; assert payload.get("configured") is True and payload.get("open_access") is expected and payload.get("authenticated") is expected and payload.get("expires_at") is None, payload' "$SESSION_PAYLOAD"
-            curl --fail --silent --show-error --retry 5 --retry-delay 2 "$LIVE_BASE_URL/api/v1/profile/current" >/dev/null
-          else
-            echo "Eksplisitt rollback-ref: hopper over open-access-kontrakten for eldre builds."
+            curl --noproxy '*' --fail --silent --show-error "$PILOT_URL/api/v1/admin/session" | \
+              python3 -c 'import json, os, sys; p=json.load(sys.stdin); expected=os.environ["EXPECT_OPEN_ACCESS"] == "true"; assert p.get("configured") is True and p.get("open_access") is expected and p.get("authenticated") is expected and p.get("expires_at") is None'
+            curl --noproxy '*' --fail --silent --show-error "$PILOT_URL/api/v1/profile/current" >/dev/null
           fi
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 "$LIVE_BASE_URL/app/" >/dev/null
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 "$LIVE_BASE_URL/deployment.json" >/dev/null
+          python3 scripts/smoke-published-library.py "$LIVE_BASE_URL" "$(git rev-parse HEAD)"
