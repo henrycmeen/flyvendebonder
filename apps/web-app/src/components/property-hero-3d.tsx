@@ -1,4 +1,6 @@
 import "@google/model-viewer";
+import { useContext } from "react";
+import { CatalogContext } from "@/lib/library-catalog";
 
 import type { ProfileResponse } from "@/types";
 import { useIsMobile } from "@/hooks/use-is-mobile";
@@ -21,6 +23,29 @@ export function PropertyHero3D({ profile, variant = "profile" }: PropertyHero3DP
       className={isSidebar ? "fb-property-hero fb-property-hero--sidebar" : "fb-property-hero"}
       aria-label={`Gårdsobjekt for ${propertyName}`}
     >
+      <ModelViewer {...{ heroUrl, propertyName, variant, settingsOrbit, isSidebar }} />
+    </div>
+  );
+}
+
+export function LibraryModel({ profile, variant = "profile" }: PropertyHero3DProps) {
+  const { model_url: heroUrl, property_id: propertyId } = useContext(CatalogContext);
+  const compact = useIsMobile(1200);
+  if (!heroUrl || propertyId !== profile?.property?.id) return null;
+  const propertyName = profile.property.label?.trim() || "gården";
+  const isSidebar = variant === "sidebar" || variant === "menu";
+  const settingsOrbit = compact ? "32deg 68deg 80%" : "32deg 68deg 55%";
+  return (
+    <div className={isSidebar ? "fb-property-hero fb-property-hero--sidebar" : "fb-property-hero"}>
+      <ModelViewer {...{ heroUrl, propertyName, variant, settingsOrbit, isSidebar }} />
+    </div>
+  );
+}
+
+function ModelViewer({ heroUrl, propertyName, variant, settingsOrbit, isSidebar }: {
+  heroUrl: string; propertyName: string; variant: PropertyHero3DProps["variant"]; settingsOrbit: string; isSidebar: boolean;
+}) {
+  return (
       <model-viewer
         src={heroUrl}
         alt={`3D-modell av ${propertyName}`}
@@ -40,6 +65,5 @@ export function PropertyHero3D({ profile, variant = "profile" }: PropertyHero3DP
         {...(variant === "sidebar" ? { "auto-rotate": "", "rotation-per-second": "0.8deg", "auto-rotate-delay": "0" } : {})}
         {...(isSidebar ? {} : { "camera-controls": "", "touch-action": "pan-y" })}
       />
-    </div>
   );
 }

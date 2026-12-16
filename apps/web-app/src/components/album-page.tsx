@@ -1,3 +1,4 @@
+import type { LibraryView } from "@/lib/library-view";
 import { LibraryNavigation } from "@/components/library-navigation";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Loader2, Search } from "lucide-react";
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { PhotoFeature } from "@/types";
 
 interface AlbumPageProps {
-  onChangeLibraryView: (view: "album" | "orthophotos") => void;
+  onChangeLibraryView: (view: LibraryView) => void;
   availableYears: string[];
   photos: PhotoFeature[];
   isLoading: boolean;

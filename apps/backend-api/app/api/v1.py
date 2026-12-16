@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
@@ -154,6 +154,8 @@ from ..services.geonorge_teiger import (
     lookup_field_candidates_by_point_any,
 )
 from ..services.imports import ImportSelectionError, run_photo_ingest
+from ..services.library_analysis import library_analysis
+from ..services.library_catalog import library_catalog
 from ..services.media_staging import (
     StagingUploadTooLarge,
     staging_source_paths,
@@ -3639,6 +3641,46 @@ def get_stac_item(
         if item.id == item_id:
             return item
     raise HTTPException(status_code=404, detail="Fant ikke STAC-item")
+def _require_private_library(request: Request) -> None:
+    # The open pilot has no signed identity. It must never receive an analysis.
+    if admin_access_is_open() or request.query_params:
+        raise HTTPException(status_code=403, detail="Krever innlogget eier")
+
+
+@router.get("/library/catalog")
+def get_library_catalog(
+    request: Request,
+    user: User = Depends(_request_owner_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    _require_private_library(request)
+    try:
+        result = library_catalog(
+            db, settings.app_data_root, _active_properties(db, user.id), user.id, settings.orthophoto_overlay_root
+        )
+    except (OSError, ValueError, OverflowError):
+        raise HTTPException(status_code=409, detail="Biblioteket må kontrolleres på nytt") from None
+    return JSONResponse(content=result)
+
+
+@router.get("/library/analysis")
+def get_library_analysis(
+    request: Request,
+    user: User = Depends(_request_owner_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    _require_private_library(request)
+    prop = _current_property(db, user.id)
+    try:
+        result = library_analysis(db, settings.app_data_root, prop, user.id) if prop else None
+    except (OSError, ValueError, OverflowError):
+        # Do not include the validation error or its private input in logs or responses.
+        raise HTTPException(status_code=409, detail="Kildene må kontrolleres på nytt") from None
+    if result is None:
+        raise HTTPException(status_code=404, detail="Ingen verifisert analyse")
+    return JSONResponse(content=result)
+
+
 @router.get("/photos", response_model=PhotoResponse)
 def get_photos(
     user_id: int | None = Query(default=None),

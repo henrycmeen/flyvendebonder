@@ -5,7 +5,7 @@ import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 
 import { TechnicalLogList } from "@/components/technical-log-list";
-import { PropertyHero3D } from "@/components/property-hero-3d";
+import { LibraryModel } from "@/components/property-hero-3d";
 import { Button } from "@/components/ui/button";
 import { Divider, Section, Stack } from "@/components/ui/layout-primitives";
 import { Input } from "@/components/ui/input";
@@ -385,7 +385,7 @@ export function SettingsPage({
             <p className="mt-1 text-sm text-fb-text-secondary">{activePropertyName}</p>
           </div>
           <div className="fb-settings-hero-model">
-            <PropertyHero3D profile={profile} variant="settings" />
+            <LibraryModel profile={profile} variant="settings" />
           </div>
         </header>
 

@@ -9,6 +9,7 @@ const srcDir = path.join(process.cwd(), "src");
 const bundle = await build({
   stdin: {
     contents: `
+      export { matchesLibrary, sampleGround } from "./src/lib/library-analysis.ts";
       export {
         analyzeOrthophotoColorPixels,
         ORTHOPHOTO_SAMPLE_SIZE_PX,
@@ -34,11 +35,34 @@ const bundle = await build({
 
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`;
 const {
+  matchesLibrary,
+  sampleGround,
   analyzeOrthophotoColorPixels,
   ORTHOPHOTO_SAMPLE_SIZE_PX,
   orthophotoBackendSampleToOutcome,
   projectLayerPointToImagePixel,
 } = await import(moduleUrl);
+
+// Check a cropped grid with a missing cell, signed heights, and a base64 group boundary.
+const samples = {
+  width: 2, height: 2, span_x: 4, span_y: 4, offset_x: 1, offset_y: 1,
+  data: Buffer.from([2, 208, 6, 19, 128, 0, 0, 0, 255, 246, 1, 68, 0, 0, 0, 0]).toString("base64"),
+};
+assert.deepEqual(sampleGround(samples, { x: 0.3, y: 0.3 }), {
+  height: 72, slope: 3, land: "Fulldyrka jord", drainage: "Delvis selvdrenert",
+});
+assert.equal(sampleGround(samples, { x: 0.7, y: 0.3 }), null);
+assert.equal(sampleGround(samples, { x: 0.75, y: 0.5 }), null);
+assert.equal(sampleGround(samples, { x: 0.3, y: 0.7 }).height, -1);
+assert.equal(sampleGround(samples, { x: 0.5, y: 0.5 }).height, 0);
+const slots = ["first", "second", "terrain", "land", "drainage"];
+const images = Object.fromEntries(slots.map((slot) => [slot, "data:image/webp;base64," + btoa(slot)]));
+const pair = { first: { day: "2025-02-01" }, second: { day: "2025-09-01" }, samples };
+const library = { property_id: 8, report: { pair, photos: [] }, images };
+assert.equal(matchesLibrary(library, 8), true);
+assert.equal(matchesLibrary(library, 7), false);
+assert.equal(matchesLibrary({ ...library, images: { ...images, first: images.second } }, 8), false);
+assert.equal(matchesLibrary({ ...library, images: { ...images, terrain: "https://example.test" } }, 8), false);
 
 function rgbaFixture(pixels) {
   return new Uint8ClampedArray(pixels.flat());

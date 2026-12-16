@@ -22,12 +22,15 @@ import {
 import { BASE_MAP_STYLES, type BaseMapStyle } from "@/lib/map-styles";
 import { makePhotoFilter } from "@/lib/photo-filters";
 import { buildNearestPath, compareByCapturedAtThenId, mergePhotoPages, photoIdKey } from "@/lib/photo-ordering";
-import { DEV_ORTHOPHOTO_OVERLAYS } from "@/lib/orthophoto-overlays";
+import { CatalogContext, useLibraryCatalog } from "@/lib/library-catalog";
+import type { OrthophotoOverlayDefinition } from "@/lib/orthophoto-overlays";
 import { resolveMapControlVisibility, shouldShowMapHoverPreview } from "@/lib/map-overlay-policy";
 import { selectVisibleOrthophotoOverlays } from "@/lib/orthophoto-overlay-selection";
 import { monthToSeason, type SeasonFilter as ThemeSeasonFilter } from "@/lib/season-theme";
 import { useMapPreferences } from "@/hooks/use-map-preferences";
 import { useOperatingAreaTool } from "@/hooks/use-operating-area-tool";
+import { AnalysisPage } from "@/components/analysis-page";
+import { isLibraryView, type LibraryView } from "@/lib/library-view";
 import { AlbumPage } from "@/components/album-page";
 import { OrthophotoPage } from "@/components/orthophoto-page";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -91,7 +94,7 @@ const LOG_LIMIT = 220;
 
 type SeasonFilter = ThemeSeasonFilter;
 type DayScope = "all" | "selected";
-type AppView = "map" | "planning" | "album" | "orthophotos" | "forest" | "import" | "video" | "settings";
+type AppView = "map" | "planning" | LibraryView | "forest" | "import" | "video" | "settings";
 type UiTheme = "standard" | "satellite";
 const CONFIDENCE_FILTER_THRESHOLD = 0.72;
 const MAP_PHOTO_PAGE_LIMIT = 180;
@@ -108,8 +111,7 @@ const VIDEO_WORKFLOW_DISABLED_REASON =
   "Videoflyten er midlertidig slått av. Video og ortofoto trenger egen prosesseringsløype før de kan importeres her.";
 function resolveInitialView(rawView: string | null): AppView {
   if (rawView === "planning") return "planning";
-  if (rawView === "album") return "album";
-  if (rawView === "orthophotos") return "orthophotos";
+  if (isLibraryView(rawView)) return rawView;
   if (rawView === "settings") return "settings";
   if (rawView === "forest" || rawView === "skogbruk") return "forest";
   if (rawView === "import") {
@@ -235,7 +237,7 @@ function formatCount(value: number, singular: string, plural: string): string | 
   return `${value} ${value === 1 ? singular : plural}`;
 }
 
-function isForestOverlay(overlay: (typeof DEV_ORTHOPHOTO_OVERLAYS)[number]): boolean {
+function isForestOverlay(overlay: OrthophotoOverlayDefinition): boolean {
   const text = `${overlay.id} ${overlay.label}`.toLocaleLowerCase("nb-NO");
   return text.includes("skog");
 }
@@ -536,6 +538,7 @@ export default function App() {
   const currentProperty = profile?.property ?? null;
   const isLoading = pendingRequests > 0;
   const isAdminAuthenticated = hasActiveAdminSession(adminSession);
+  const catalog = useLibraryCatalog(profile, isAdminAuthenticated && adminSession?.open_access === false);
   const photos = useMemo(() => {
     if (dayScope === "selected") {
       if (!selectedDate) return [];
@@ -656,27 +659,25 @@ export default function App() {
     [timeline],
   );
 
-  const orthophotoDates = useMemo(() => {
-    const propertyReferences = new Set(activeProperties.map((property) => formatPropertyReference(property)));
-    return DEV_ORTHOPHOTO_OVERLAYS.filter((overlay) => propertyReferences.has(overlay.propertyReference)).map(
-      (overlay) => overlay.capturedDate,
-    );
-  }, [activeProperties]);
-
   const activeOrthophotoOverlays = useMemo(() => {
     const propertyReferences = new Set(activeProperties.map((property) => formatPropertyReference(property)));
-    return DEV_ORTHOPHOTO_OVERLAYS.filter((overlay) => propertyReferences.has(overlay.propertyReference));
-  }, [activeProperties]);
+    return catalog.overlays.filter((overlay) => propertyReferences.has(overlay.propertyReference));
+  }, [activeProperties, catalog.overlays]);
+
+  const orthophotoDates = useMemo(
+    () => activeOrthophotoOverlays.map((overlay) => overlay.capturedDate),
+    [activeOrthophotoOverlays],
+  );
 
   const visibleMapOrthophotoOverlays = useMemo(() => {
     const propertyReferences = new Set(activeProperties.map((property) => formatPropertyReference(property)));
     return selectVisibleOrthophotoOverlays({
-      overlays: DEV_ORTHOPHOTO_OVERLAYS,
+      overlays: activeOrthophotoOverlays,
       propertyReferences,
       selectedYear,
       selectedSeason,
     });
-  }, [activeProperties, selectedSeason, selectedYear]);
+  }, [activeProperties, activeOrthophotoOverlays, selectedSeason, selectedYear]);
 
   const activeForestOverlays = useMemo(
     () => activeOrthophotoOverlays.filter(isForestOverlay),
@@ -2550,7 +2551,7 @@ export default function App() {
   useEffect(() => {
     const next = new URLSearchParams(window.location.search);
 
-    if (activeView === "album" || activeView === "orthophotos" || activeView === "forest" || activeView === "import" || activeView === "video" || activeView === "settings") {
+    if (isLibraryView(activeView) || activeView === "forest" || activeView === "import" || activeView === "video" || activeView === "settings") {
       next.set("view", activeView === "forest" ? "skogbruk" : activeView);
     } else {
       next.delete("view");
@@ -3294,6 +3295,8 @@ export default function App() {
         ? "Bibliotek åpnet"
         : view === "orthophotos"
           ? "Ortofotoene åpnet"
+        : view === "analysis"
+          ? "Analyser åpnet"
         : view === "forest"
           ? "Skogbruk åpnet"
         : view === "planning"
@@ -3396,7 +3399,8 @@ export default function App() {
         onSavePhotoMetadata={handleSavePhotoMetadata}
       />
 
-      <SidebarProvider>
+      <CatalogContext.Provider value={catalog}>
+        <SidebarProvider>
           <PageControlsContext.Provider value={mobileControlsTarget}>
         <div className="flex h-full overflow-hidden">
           <AppSidebar
@@ -3410,7 +3414,7 @@ export default function App() {
           />
 
           <SidebarInset className={activeView === "settings" ? "bg-white" : "bg-canvas md:p-3 md:pl-0"}>
-            <div data-view={activeView} className={activeView === "settings" ? "fb-app-content relative h-full overflow-hidden bg-white" : `fb-app-content relative h-full overflow-hidden md:rounded-[28px] md:bg-[color:var(--fb-surface-ghost)]/28 ${activeView === "album" || activeView === "orthophotos" ? "md:border md:border-fb-border-subtle/80" : ""}`}>
+            <div data-view={activeView} className={activeView === "settings" ? "fb-app-content relative h-full overflow-hidden bg-white" : `fb-app-content relative h-full overflow-hidden md:rounded-[28px] md:bg-[color:var(--fb-surface-ghost)]/28 ${isLibraryView(activeView) ? "md:border md:border-fb-border-subtle/80" : ""}`}>
 
 
               <div className="fb-mobile-control-surface">
@@ -3625,12 +3629,19 @@ export default function App() {
                   onOpenPhoto={handleOpenPhotoViewer}
                   onScrollActivity={handleAlbumScrollActivity}
                 />
+              ) : activeView === "analysis" ? (
+                <AnalysisPage
+                  key={`${profile?.user.id}-${currentProperty?.id}-${adminSession.open_access}`}
+                  propertyId={currentProperty?.id}
+                  openAccess={adminSession.open_access}
+                  onChangeLibraryView={handleChangeView}
+                />
               ) : activeView === "orthophotos" ? (
                 <OrthophotoPage
                   onChangeLibraryView={handleChangeView}
                   overlays={activeOrthophotoOverlays}
                   onOpenInMap={(overlayId) => {
-                    const overlay = DEV_ORTHOPHOTO_OVERLAYS.find((item) => item.id === overlayId);
+                    const overlay = activeOrthophotoOverlays.find((item) => item.id === overlayId);
                     if (!overlay) return;
                     setSyncSelectionToUrl(true);
                     setSelectedYear(overlay.capturedDate.slice(0, 4));
@@ -3638,7 +3649,7 @@ export default function App() {
                     setFocusedOrthophotoId(overlayId);
                     setOrthophotoFocusToken((value) => value + 1);
                     setActiveView("map");
-                    addLog("info", "Ortofoto åpnet i kart", null, { overlayId });
+                    addLog("info", "Ortofoto åpnet i kart");
                   }}
                 />
               ) : activeView === "forest" ? (
@@ -3647,7 +3658,7 @@ export default function App() {
                   showForestLayer={showForestLayer}
                   onToggleForestLayer={handleToggleForestLayer}
                   onOpenInMap={(overlayId) => {
-                    const overlay = DEV_ORTHOPHOTO_OVERLAYS.find((item) => item.id === overlayId);
+                    const overlay = activeOrthophotoOverlays.find((item) => item.id === overlayId);
                     if (!overlay) return;
                     setSyncSelectionToUrl(true);
                     setSelectedYear(overlay.capturedDate.slice(0, 4));
@@ -3708,6 +3719,7 @@ export default function App() {
         </div>
       </PageControlsContext.Provider>
         </SidebarProvider>
+      </CatalogContext.Provider>
     </div>
   );
 }

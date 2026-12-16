@@ -74,6 +74,8 @@ def test_anonymous_requests_can_only_read_public_allowlist(client):
 
     private_reads = [
         "/api/v1/profile/current",
+        "/api/v1/library/analysis",
+        "/api/v1/library/catalog",
         "/api/v1/orthophotos/unknown/color-sample?lat=59&lng=10",
         "/api/v1/timeline/dates",
         "/api/v1/fields",

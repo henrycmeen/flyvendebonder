@@ -45,6 +45,10 @@ RSYNC_OPTS=(
   -av
   --delete
   --exclude ".DS_Store"
+  --exclude "/deployment.json"
+  # Preserve existing host-managed media. Never copy or delete it with a code release.
+  --exclude "/app/dev-overlays/"
+  --exclude "/app/*.glb"
 )
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

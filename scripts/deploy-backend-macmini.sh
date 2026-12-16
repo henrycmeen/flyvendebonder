@@ -94,6 +94,7 @@ RSYNC_ARGS=(
   -a
   --delete
   --exclude=.env
+  --exclude=.venv
   --exclude=data/
   --exclude=logs/
   --exclude=storage/
