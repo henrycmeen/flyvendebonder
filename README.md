@@ -1,20 +1,27 @@
-# Flyvendebønder monorepo
+# Flyvendebønder
 
-Flyvendebønder er en plattform under utvikling for å samle dronebilder,
-kart, feltobservasjoner og planlegging i en forståelig arbeidsflate for bønder.
-Målet er en felles, åpen plattform tilpasset norske forhold, der bønder,
-utviklere og fagmiljøer kan bidra til retningen.
+Flyvendebønder utvikles på Meen gård. Vi tar utgangspunkt i oppgaver bonden
+møter i hverdagen. Hvordan så jordet ut i vår? Hvor ble det grøftet sist?
+Er det et sted vi bør undersøke etter regn?
 
-Prosjektet utvikles i samarbeid med Meen gård i Skien/Grenland. Vi har kjørt
-pilot i 2026 og arbeider nå med å gjøre systemet enklere å kjøre, teste og
-videreutvikle sammen med andre bønder.
+Vi samler kart, dronebilder og feltobservasjoner. I [neste brukstest](https://github.com/henrycmeen/flyvendebonder/issues/337)
+skal bonden sammenligne samme sted på to datoer og finne tilbake til det
+på mobilen uten hjelp. [V3-planen](https://github.com/henrycmeen/flyvendebonder/issues/339)
+viser hva vi har prøvd og hva som gjenstår.
 
-Prosjektets egen kode er [MIT-lisensiert](LICENSE). Bilder, gårdsdata og
-tredjepartsinnhold følger [egne rettighetsregler](DATA_RIGHTS.md).
-Vi er tidlig i utviklingen og dokumenterer ikke bred utbredelse ennå.
+Vi deler koden slik at andre bønder, utviklere og fagmiljøer kan bruke og
+forbedre verktøyene med egne data. Bonden bestemmer hvem som får bruke
+gårdens opplysninger. Prosjektets egen kode er [MIT-lisensiert](LICENSE).
+Bilder, gårdsdata, kart og annet tredjepartsinnhold følger
+[egne rettighetsregler](DATA_RIGHTS.md).
+
+Vi arbeider med en [demo med syntetiske data](https://github.com/henrycmeen/flyvendebonder/issues/290)
+og [kontroll av publisert materiale](https://github.com/henrycmeen/flyvendebonder/issues/292).
+Bruk syntetiske data i eksempler og feilrapporter. Videoprosesseringen gir
+foreløpig eksempelresultater.
+
 Se [bidragsveiledningen](CONTRIBUTING.md), [sikkerhet](SECURITY.md) og
-[styring og retning](GOVERNANCE.md). Videoprosesseringen har foreløpig
-placeholder-resultater; funksjoner må vurderes etter dokumenterte kontroller.
+[styring og retning](GOVERNANCE.md).
 
 ## Struktur
 - `apps/root-redirect/`: statisk redirect fra hovedsiden (`/`) til appen (`/app/`)
@@ -39,6 +46,12 @@ leveres gjennom pull requests.
 - Se operativ flyt i `docs/drift/agentarbeid-flyt.md`
 
 ## Lokal kjøring
+
+API-et ligger under `/api/v1/`. Ved første oppstart kan tjenesten opprette
+startdata. Bruk en separat testdatabase og kontroller oppsettet før du
+starter. [Arbeidet med syntetiske standardverdier](https://github.com/henrycmeen/flyvendebonder/issues/300)
+pågår. Hold gårdens database og innstillinger utenfor utviklingsmiljøet.
+
 Sjekk verktøy, GitHub-innlogging, arbeidskopi og diskplass først:
 
 ```bash
@@ -124,8 +137,6 @@ Kjør full stack-smoke når endringen påvirker frontend, routing eller API-over
   ./scripts/deploy-flyvendebonder.sh
   ```
 
-API ligger under `/api/v1/*` og seed-er `Roar Meen (4003-70/17/0)` automatisk ved første oppstart.
-
 ## Videojobb-kontrakt v1
 - Backend eksponerer nå en minimal `video-jobs`-kontrakt for frontendens videoflyt.
 - Jobbstatus og review lagres i databasen, mens placeholder-artefakter lagres på disk under app-data.
@@ -150,61 +161,76 @@ API ligger under `/api/v1/*` og seed-er `Roar Meen (4003-70/17/0)` automatisk ve
 - Se også: `docs/drift/geojson-contract-v1.md`
 
 ## Bildedata og analyse
-- Regenerer demo-data fra dronebilder:
-  ```bash
-  ./scripts/import-analysebilder-to-demo.py \
-    --source "/Users/henmee/Movies/Droneshots/Meen gård/Analysebilder" \
-    --per-folder 3
-  ```
-- Kjør enkel metadata-analyse på bildemappen:
-  ```bash
-  ./scripts/analysebilder-report.sh \
-    "/Users/henmee/Movies/Droneshots/Meen gård/Analysebilder"
-  ```
-- Kjør utvidet metadata/QC-rapport for heading/pitch/confidence:
-  ```bash
-  python3 scripts/photo_qc_report.py \
-    --source "/Users/henmee/Movies/Droneshots/Meen gård/Analysebilder" \
-    --pretty
-  ```
-- Kjør standard QC-kjede (metadata + QC + manifest):
-  ```bash
-  ./scripts/cycle-metadata-qc.sh \
-    "/Users/henmee/Movies/Droneshots/Meen gård/Analysebilder" \
-    .metadata-qc-runs \
-    0
-  ```
-  Se også: `docs/drift/cli-open-source.md`
-- Kjør/oppdater AR5 + jordsmonn-analyse for alle bilder:
-  ```bash
-  curl -X POST "http://127.0.0.1:8787/api/v1/analysis/refresh?force=true"
-  ```
 
-## Manuell jordeflyging -> ortofoto/DSM
-- For manuelle Mini 4 Pro-flyginger kan vi nå kjøre en enkel ODM-løype per jordemappe:
-  ```bash
-  ./scripts/run-odm-jorde.sh "/Users/henmee/Downloads/flyvendebønder vår-test/jorde 3"
-  ```
-- For å kjøre alle jordemapper unntatt allerede-testede `jorde 3` og `jorde 6 (M48)` i én løype:
-  ```bash
-  ODM_FAST_ORTHO=0 \
-  ODM_PC_QUALITY=medium \
-  ODM_FEATURE_QUALITY=high \
-  ODM_MATCHER_NEIGHBORS=10 \
-  ODM_ORTHO_RESOLUTION_CM=1 \
-  ODM_EXTRA_ARGS="--min-num-features 10000" \
-  ./scripts/run-odm-jorder-batch.sh "/Users/henmee/Downloads/flyvendebønder vår-test"
-  ```
-- Når ett eller flere ODM-prosjekter er ferdige, bygg web-optimaliserte overlay-filer og oppdater manifestet til kartet:
-  ```bash
-  ./scripts/sync-orthophoto-overlays.py
-  ```
-- Eller bare for ett prosjekt:
-  ```bash
-  ./scripts/sync-orthophoto-overlays.py --project jorde-3
-  ```
-- Dette lager et lokalt prosesseringsprosjekt under `.processing/odm/`
-- Se også: `docs/drift/odm-jordeloype-v1.md`
+Legg syntetiske testbilder i en egen mappe utenfor repoet. Kjør fra reporoten
+med backendens Python-miljø aktivert. Første steg lager en metadatarapport
+som også fungerer for bilder uten GPS. Rapportene kan inneholde filstier,
+posisjoner og tidspunkt. Her bruker vi en ny, midlertidig mappe.
+
+```bash
+BILDER="$HOME/flyvendebonder-eksempel/bilder"
+RAPPORTER="$(mktemp -d)"
+python3 scripts/extract_photo_metadata.py \
+  --source "${BILDER:?}" \
+  --output "${RAPPORTER:?}/metadata.json"
+```
+
+**Sjekk GPS-feltene før du fortsetter.** Kvalitetskontrollen kan stoppe
+hvis et bilde mangler posisjon. Bruk en mappe der alle testbildene har
+syntetisk breddegrad og lengdegrad. Kjør i samme terminal.
+
+```bash
+python3 scripts/photo_qc_report.py \
+  --source "${BILDER:?}" \
+  --output "${RAPPORTER:?}/kvalitet.json" \
+  --pretty
+```
+
+For en samlet kontroll av metadata og bildekvalitet kan du i stedet kjøre
+hele kjeden. Det samme GPS-kravet gjelder. Siste argument, `0`, tar med
+alle bildene.
+
+```bash
+./scripts/cycle-metadata-qc.sh "${BILDER:?}" "${RAPPORTER:?}" 0
+```
+
+Se `docs/drift/cli-open-source.md` for rapportformatene. Bruk alltid
+egne kilde- og målstier. [Arbeidet med standardverdier i verktøyene](https://github.com/henrycmeen/flyvendebonder/issues/315)
+pågår. Den eldre demoimporten kan skrive både posisjoner og kildeinformasjon
+til filer for nettpublisering. Hold reelle opptak utenfor demoen.
+
+For å oppdatere AR5- og jordsmonnanalysen for alle bilder i en **isolert
+testinstans** med syntetiske data kan du bruke følgende kall.
+
+```bash
+curl -X POST "http://127.0.0.1:8787/api/v1/analysis/refresh?force=true"
+```
+
+## Ortofoto fra manuell flyging
+
+OpenDroneMap trenger Docker og overlappende bilder. Velg et nytt
+prosjektnavn for hvert forsøk. Skriptet erstatter bildene i den valgte
+prosjektmappen under `.processing/odm/`.
+
+```bash
+./scripts/run-odm-jorde.sh "$HOME/flyvendebonder-eksempel/flyging" demo-jorde
+```
+
+Når ortofotoet er ferdig, kan du lage en lokal forhåndsvisning. Angi både
+målmappe og manifest slik at ingen filer havner i webappen. Bruk samme
+prosjektnavn som i forrige steg.
+
+```bash
+UT="$(mktemp -d)"
+./scripts/sync-orthophoto-overlays.py \
+  --processing-root "$PWD/.processing/odm" \
+  --project demo-jorde \
+  --property-reference demo \
+  --output-dir "${UT:?}/forhandsvisning" \
+  --manifest-ts "${UT:?}/ortofoto.ts"
+```
+
+Se `docs/drift/odm-jordeloype-v1.md` for krav og innstillinger.
 
 ## Processing-pipeline
 Backenden har nå et første generelt processing-spor som binder sammen bilder, oppdrag og fremtidige tunge motorer som ODM/WebODM.
