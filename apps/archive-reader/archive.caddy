@@ -1,0 +1,24 @@
+# Optional sibling to the public reader. Only on its canonical HTTPS origin, before @write.
+@archiveRead {
+    method GET
+    path /archive/login /archive/callback /archive/session /archive/photos /archive/images/*/*
+}
+@archiveEnd {
+    method POST
+    path /archive/logout
+}
+log_skip /archive/*
+handle @archiveRead {
+    reverse_proxy 127.0.0.1:41740 {
+        header_up Cookie "__Host-fb-archive={http.request.cookie.__Host-fb-archive}; __Host-fb-flow={http.request.cookie.__Host-fb-flow}"
+        header_up -Authorization
+        header_up -Upgrade
+    }
+}
+handle @archiveEnd {
+    reverse_proxy 127.0.0.1:41740 {
+        header_up Cookie "__Host-fb-archive={http.request.cookie.__Host-fb-archive}; __Host-fb-flow={http.request.cookie.__Host-fb-flow}"
+        header_up -Authorization
+        header_up -Upgrade
+    }
+}

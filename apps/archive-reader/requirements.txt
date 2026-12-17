@@ -1,0 +1,7 @@
+Authlib==1.9.12
+joserfc==1.8.0
+cryptography==51.0.1
+httpx2==2.18.1
+starlette==1.10.0
+uvicorn==0.58.0
+Pillow==13.0.0

@@ -1,3 +1,7 @@
+import type { ReactNode } from "react";
+import { Droplets, LocateFixed, Scan } from "lucide-react";
+
+import { GreenMethod } from "@/components/analysis-image";
 import { dayLabel, drainage, land, number, type Ground, type Ortho, type Reading, type Report } from "@/lib/library-analysis";
 import type { PreviewReading } from "@/lib/library-catalog";
 
@@ -53,58 +57,117 @@ export function PreviewDetails({ reading }: { reading: PreviewReading }) {
 
 function GroundReading({ point }: { point: Ground }) {
   return (
-    <p>{number(point.height_m)} moh. · {number(point.slope_deg)}° helning · {land[point.land][0]} (AR5).
-      {" "}Naturlig drenering er klassifisert som «{drainage[point.drainage][0]}»
-      {point.survey_year ? ` i ${point.survey_year}` : ""}.</p>
+    <dl className="reading-list">
+      <div><dt>Høyde</dt><dd>{number(point.height_m)} moh.</dd></div>
+      <div><dt>Helning</dt><dd>{number(point.slope_deg)}°</dd></div>
+      <div><dt>AR5</dt><dd>{land[point.land][0]}</dd></div>
+      <div><dt>Naturlig drenering</dt><dd>{drainage[point.drainage][0]}</dd></div>
+      {point.survey_year && <div><dt>Kartlagt</dt><dd>{point.survey_year}</dd></div>}
+    </dl>
   );
 }
 
-export function PhotoDetails({ report, photo }: { report: Report; photo: Reading }) {
+interface PhotoProps {
+  report: Report;
+  photo: Reading;
+}
+
+function PhotoSummary({ report, photo }: PhotoProps) {
+  const { target } = photo;
+  const weather = report.weather.find(item => item.day === photo.day);
+  return (
+    <>
+      <section>
+        <h3><Scan size={16} />Midtre firedel av originalen</h3>
+        <dl className="reading-stats">
+          <div><dt>Grønnandel</dt><dd className="text-emerald-800">{number(photo.green_percent)} <small>%</small></dd></div>
+          <div><dt>Lysstyrke</dt><dd>{number(photo.brightness)} <small>/ 255</small></dd></div>
+        </dl>
+        <p className="analysis-note">Median · {number(photo.width)} × {number(photo.height)} px i originalen</p>
+      </section>
+      <section>
+        <h3><Droplets size={16} />Nedbør før opptak</h3>
+        <dl className="reading-stats rain-stats">
+          {([1, 3, 7] as const).map(days => {
+            const mm = weather?.[`rain_${days}`];
+            return <div key={days}><dt>{days} døgn</dt><dd>{mm == null ? "Mangler" : <>{number(mm)} <small>mm</small></>}</dd></div>;
+          })}
+        </dl>
+        <p className="analysis-note">MET {report.stations.rain} · hele døgn ved stasjonen</p>
+      </section>
+      <section>
+        <h3><LocateFixed size={16} />{target ? "Anslått midtpunkt i motivet" : "Kun kameraposisjon"}</h3>
+        {target ? (
+          <dl className="reading-list">
+            <div><dt>Fra dronen</dt><dd>ca. {number(target.distance_m)} m</dd></div>
+            <div><dt>Terreng</dt><dd>{number(target.ground.height_m)} moh. · {number(target.ground.slope_deg)}°</dd></div>
+            <div><dt>AR5</dt><dd>{target.land_consistent ? land[target.ground.land][0] : "Varierer"}</dd></div>
+            <div><dt>Drenering</dt><dd>{target.soil_consistent ? drainage[target.ground.drainage][0] : "Usikker klasse"}</dd></div>
+          </dl>
+        ) : <p className="analysis-note">Motivet kan ikke plasseres sikkert ut fra dette opptaket.</p>}
+        <p className="analysis-note">Jordfuktighet er ikke målt.</p>
+      </section>
+    </>
+  );
+}
+
+export function PhotoDetails({ report, photo, gps, children }: PhotoProps & {
+  gps?: { lat: number; lng: number };
+  children?: ReactNode;
+}) {
   const { target } = photo;
   return (
-    <div className="space-y-4 text-sm leading-relaxed text-fb-text-secondary">
-      <section>
-        <h3 className="font-medium text-fb-text-primary">Målt i bildet</h3>
-        <p>Median lysstyrke {number(photo.brightness)} av 255. Median grønnandel er {number(photo.green_percent)} %.
-          Målt i den midterste firedelen av originalen ({number(photo.width)} × {number(photo.height)} piksler).</p>
-        <p>Lys, skygge, himmel og andre motiver påvirker fargene. RGB alene kan ikke avgjøre plantehelse eller jordfuktighet.</p>
-      </section>
-      <section>
-        <h3 className="font-medium text-fb-text-primary">Under dronen</h3>
-        <GroundReading point={photo.under} />
-        <p>GPS viser hvor kameraet var. Kameraet pekte {number(photo.angle_deg)}° ned fra horisonten.</p>
-      </section>
-      <section>
-        <h3 className="font-medium text-fb-text-primary">Anslått midtpunkt i motivet</h3>
-        {target ? (
-          <>
-            <p>Omtrent {number(target.distance_m)} m fra dronen målt langs bakken. Punktet kan flytte seg omtrent {target.sensitivity_m} m i følsomhetstesten.</p>
-            <GroundReading point={target.ground} />
-            {(!target.land_consistent || !target.soil_consistent) && (
-              <p>Kartklassen varierer i testen for {[
-                !target.land_consistent && "AR5", !target.soil_consistent && "jordsmonn",
-              ].filter(Boolean).join(" og ")}. Sjekk motivet i felt.</p>
-            )}
-            <p>{target.in_ortho == null
-              ? "Ingen verifisert ortofotodekning å sammenligne med fra denne datoen."
-              : !target.overlap_consistent
-              ? "Punktet ligger så nær en grense eller et hull at treff i dagens ortofoto er usikkert."
-              : target.in_ortho
-              ? "Punktet treffer gyldige piksler i ortofotoet fra samme dag. Vi vet ikke om akkurat dette bildet inngår i mosaikken."
-              : "Punktet er utenfor gyldige piksler i ortofotoet fra samme dag."}</p>
-            <details>
-              <summary className="cursor-pointer py-2 font-medium text-fb-text-primary">Hvordan er punktet beregnet?</summary>
-              <p>Vi bruker kameraets retning og vinkel fra originalfilen og høyde over startstedet.
-                Beregningen antar flatt terreng i samme høyde som startstedet, uten trær og bygninger.
-                Vi varierte høyden med ±10 m og begge vinklene med ±3°. Oppgitt avstand i testen er største flytting i disse forsøkene.
-                Feilen kan være større.</p>
-            </details>
-          </>
-        ) : <p>Motivet er for usikkert plassert. Vi viser bare et anslag ved minst 30° nedover og høyst 200 m beregnet avstand.</p>}
-      </section>
-      <Weather report={report} day={photo.day} />
-      <p>Kartverket DTM1, NIBIO AR5 og jordsmonn. Kartene beskriver terreng og jordegenskaper. Vann på opptaksdagen må bekreftes i felt.</p>
-    </div>
+    <>
+      <div className="photo-summary">
+        <PhotoSummary report={report} photo={photo} />
+        {children}
+      </div>
+      <details className="analysis-details">
+        <summary>Opptak, metode og kilder</summary>
+        <div className="grid gap-5 pb-4 md:grid-cols-2 lg:grid-cols-3">
+          <section>
+            <h3>Kamera og bakken under dronen</h3>
+            <dl className="reading-list">
+              {gps && <div><dt>Kameraets GPS</dt><dd>{number(Math.abs(gps.lat), 6)}° {gps.lat < 0 ? "S" : "N"}<br />
+                {number(Math.abs(gps.lng), 6)}° {gps.lng < 0 ? "V" : "Ø"}</dd></div>}
+              <div><dt>Ned fra horisonten</dt><dd>{number(photo.angle_deg)}°</dd></div>
+            </dl>
+            <GroundReading point={photo.under} />
+            <p>GPS angir kameraets posisjon. Skråfotoet har ingen kartprojeksjon.</p>
+          </section>
+          <section>
+            <h3>Anslått motivpunkt</h3>
+            {target ? (
+              <>
+                <GroundReading point={target.ground} />
+                {(!target.land_consistent || !target.soil_consistent) && (
+                  <p>Kartklassen varierer for {[
+                    !target.land_consistent && "AR5", !target.soil_consistent && "jordsmonn",
+                  ].filter(Boolean).join(" og ")} i følsomhetstesten.</p>
+                )}
+                <p>{target.in_ortho == null
+                  ? "Ingen verifisert ortofotodekning fra denne datoen."
+                  : !target.overlap_consistent
+                  ? "Usikkert treff nær en grense eller et hull i dagens ortofoto."
+                  : target.in_ortho
+                  ? "Anslaget treffer gyldige piksler samme dag. Det er ukjent om bildet inngår i mosaikken."
+                  : "Anslaget ligger utenfor gyldige piksler i ortofotoet samme dag."}</p>
+                <p>Anslaget bruker kameraretning, vinkel og høyde over startstedet, med antatt flatt terreng
+                  uten trær og bygninger. Ved ±10 m høyde og ±3° i begge vinkler flyttet punktet seg opptil{" "}
+                  {number(target.sensitivity_m)} m. Den faktiske feilen kan være større.</p>
+              </>
+            ) : <p>Vi viser bare anslag ved minst 30° nedover og høyst 200 m beregnet avstand.</p>}
+            <p>Kartverket DTM1, NIBIO AR5 og jordsmonn. Dreneringsklassen beskriver jordas naturlige egenskaper.</p>
+          </section>
+          <section>
+            <h3>Målinger og forbehold</h3>
+            <p>De to medianene gjelder originalens midtre halvdel i bredde og høyde. Lysstyrke er gjennomsnittet av RGB-kanalene.</p>
+            <GreenMethod />
+            <Weather report={report} day={photo.day} />
+          </section>
+        </div>
+      </details>
+    </>
   );
 }
 
@@ -141,8 +204,9 @@ export function AnalysisDetails({ report }: { report: Report }) {
             <li>{cells(m.simultaneous)} ga utslag på begge datoene.</li>
             <li>Ved halverte terskler ga {cells(m.relaxed)} utslag på begge datoene. {cells(m.stable)} beholdt utslaget da vi flyttet måleruten {m.shift_m} m i hver av fire retninger og beholdt samme nabolag.</li>
           </ul>
-          <p>Lysstyrke er gjennomsnittet av rødt, grønt og blått. Grønnandel er grønt delt på summen av kanalene.
+          <p>Lysstyrke er gjennomsnittet av rødt, grønt og blått.
             Årstid, skygger, mosaikkskjøter og unøyaktig plassering kan forklare fargeforskjeller. Vi har ingen feltfasit.</p>
+          <GreenMethod />
         </section>
         <section>
           <h3 className="font-medium text-fb-text-primary">Hvordan ligger rutene i terrenget?</h3>

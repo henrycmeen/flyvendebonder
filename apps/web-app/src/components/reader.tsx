@@ -1,23 +1,29 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Images, Map as MapIcon, MapPin } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
-import { PhotoDetails } from "@/components/analysis-details";
+import { Archive, LogIn, LogOut } from "lucide-react";
+
+import { ArchiveAlbum } from "@/components/archive-album";
+import { AlbumPage } from "@/components/album-page";
 import { LibraryNavigation } from "@/components/library-navigation";
 import { OrthoComparison } from "@/components/ortho-comparison";
 import { OrthophotoPage } from "@/components/orthophoto-page";
+import { PhotoDialog } from "@/components/photo-dialog";
+import { ReaderNavigation, type ReaderView } from "@/components/reader-navigation";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { PageShell } from "@/components/ui/layout-primitives";
+import { MobileDock, SidebarInset, SidebarMenuButton, SidebarProvider } from "@/components/ui/sidebar";
+import { useArchive } from "@/hooks/use-archive";
+import { PageControlsContext } from "@/hooks/use-page-controls";
 import { dayLabel } from "@/lib/library-analysis";
-import { isLibraryView, type LibraryView } from "@/lib/library-view";
+import { isLibraryView } from "@/lib/library-view";
 import { openLibrary, type PublishedPhoto, type ReaderData } from "@/lib/reader";
 
-type View = LibraryView | "map";
 const ReaderMap = lazy(() => import("@/components/reader-map").then(module => ({ default: module.ReaderMap })));
 
-function initialView(): View {
+function initialView(): ReaderView {
   const view = new URLSearchParams(location.search).get("view");
-  return view === "map" || isLibraryView(view) ? view : "analysis";
+  return isLibraryView(view) ? view : "map";
 }
 
 function PhotoGrid({ photos, onSelect }: { photos: PublishedPhoto[]; onSelect: (photo: PublishedPhoto) => void }) {
@@ -47,92 +53,120 @@ function PhotoGrid({ photos, onSelect }: { photos: PublishedPhoto[]; onSelect: (
 }
 
 function Library({ data }: { data: ReaderData }) {
-  const [view, setView] = useState<View>(initialView);
+  const archive = useArchive();
+  const { setOpen: setArchiveOpen } = archive;
+  const [view, setView] = useState<ReaderView>(initialView);
   const [selected, select] = useState<PublishedPhoto | null>(null);
   const [focus, setFocus] = useState<{ layer?: string; photo?: PublishedPhoto }>({});
-  const [lastTab, setLastTab] = useState<LibraryView>(view === "map" ? "album" : view);
+  const [filters, showFilters] = useState(false);
+  const [controls, setControls] = useState<HTMLElement | null>(null);
+  const [spinning, setSpinning] = useState(false);
+  const photos = useMemo(() => data.photos.map(photo => ({
+    id: String(photo.index), captured_date: photo.day, captured_at: photo.day + "T" + photo.clock,
+    title: `Bilde ${photo.index + 1}, ${dayLabel(photo.day)} kl. ${photo.clock}`,
+    thumbnail_url: photo.thumb, image_url: photo.src,
+  })), [data]);
 
   useEffect(() => {
-    const back = () => { select(null); setView(initialView()); };
+    if (!spinning) return;
+    const timer = window.setTimeout(() => setSpinning(false), 650);
+    return () => window.clearTimeout(timer);
+  }, [spinning]);
+
+  useEffect(() => {
+    const back = () => { select(null); showFilters(false); setArchiveOpen(false); setView(initialView()); };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
-  }, []);
+  }, [setArchiveOpen]);
 
-  const go = (next: View) => {
+  const go = (next: ReaderView) => {
     select(null);
+    setArchiveOpen(false);
+    showFilters(false);
     if (next === view) return;
-    if (view !== "map") setLastTab(view);
     history.pushState(null, "", "?view=" + next);
     setView(next);
   };
-  const map = (target: typeof focus = {}) => { setFocus(target); go("map"); };
-  const adjacent = (step: number) => {
-    if (selected) select(data.photos[selected.index + step] ?? selected);
-  };
+  const openArchive = () => { go("album"); setArchiveOpen(true); };
+  const signedIn = archive.session === "member";
+  const archiveTitle = archive.session === "guest" ? "Logg inn" : archive.session === "logout-failed" ? "Prøv å logge ut" : "Logg ut";
+  const map = (target: typeof focus) => { setFocus(target); go("map"); };
+  const toggleFilters = () => showFilters(value => !value);
+  const dock = <MobileDock activeView={view} onChangeView={go} onOpenMapFilters={toggleFilters} />;
+
   return (
-    <div className="flex h-dvh flex-col bg-fb-surface-base text-fb-text-primary">
-      <header className="border-b border-fb-border-subtle">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-1 px-2 py-2 sm:px-6">
-          <div className="flex items-center gap-2 font-medium">
-            <img width="32" height="32" src="/app/flyvendebonder-logo.svg" alt="Flyvendebønder" />
-            <span className="hidden sm:inline">Flyvendebønder</span>
-            <span className="text-sm text-fb-text-secondary">{data.year}</span>
-          </div>
-          <nav className="flex gap-1" aria-label="Hovedmeny">
-            <Button variant={view === "map" ? "secondary" : "ghost"} aria-current={view === "map" ? "page" : undefined}
-              onClick={() => { if (view !== "map") map(); }}><MapIcon size={16} />Kart</Button>
-            <Button variant={view !== "map" ? "secondary" : "ghost"} aria-current={view !== "map" ? "page" : undefined}
-              onClick={() => { if (view === "map") go(lastTab); }}><Images size={16} />Bibliotek</Button>
-          </nav>
-        </div>
-      </header>
-      <main className="relative min-h-0 flex-1">
-        {view === "map" ? (
-          <Suspense fallback={<p role="status" className="p-6">Åpner kartet …</p>}>
-            <ReaderMap key={focus.photo?.index ?? focus.layer ?? "all"} data={data} focus={focus} onSelect={select} />
-          </Suspense>
-        ) : view === "orthophotos" ? (
-          <OrthophotoPage overlays={data.overlays} onChangeLibraryView={go} onOpenInMap={layer => map({ layer })} />
-        ) : (
-          <div key={view} className="absolute inset-0 overflow-y-auto px-3 pb-8 pt-4 sm:px-6 sm:pt-6">
-            <PageShell maxWidth="wide" className="space-y-6 px-0 pb-4">
-              <h1 className="text-xl font-semibold tracking-tight">Bibliotek</h1>
-              <LibraryNavigation active={view} onChange={go} />
-              {view === "analysis" && (
+    <div className="map-ui-standard relative h-dvh overflow-hidden bg-canvas text-fb-text-primary">
+      <SidebarProvider>
+        <PageControlsContext.Provider value={controls}>
+          <div className="flex h-full overflow-hidden">
+            <ReaderNavigation view={view} onChange={go} onFilters={toggleFilters} spinning={spinning}>
+              {archive.session !== "off" && (
                 <>
-                  <OrthoComparison analysis={data} />
-                  <h2 className="text-lg font-semibold">Enkeltbilder med analyser ({data.photos.length})</h2>
+                  {signedIn && <SidebarMenuButton closeOnClick active={archive.open} onClick={openArchive}
+                    aria-label="Hele bildearkivet" className="fb-sidebar-menu-button h-11 rounded-xl px-3.5">
+                    <span className="inline-grid h-8 w-8 shrink-0 place-items-center"><Archive size={17} /></span>
+                    <span className="fb-sidebar-label">Hele bildearkivet</span>
+                  </SidebarMenuButton>}
+                  <SidebarMenuButton closeOnClick aria-label={archiveTitle} className="fb-sidebar-settings-trigger h-11 rounded-xl px-3.5"
+                    onClick={archive.session === "guest" ? archive.login : archive.logout}>
+                    <span className="inline-grid h-8 w-8 shrink-0 place-items-center">
+                      {archive.session === "guest" ? <LogIn size={17} /> : <LogOut size={17} />}
+                    </span>
+                    <span className="fb-sidebar-label">{archiveTitle}</span>
+                  </SidebarMenuButton>
                 </>
               )}
-              <PhotoGrid photos={data.photos} onSelect={select} />
-            </PageShell>
+            </ReaderNavigation>
+            <SidebarInset className="bg-canvas md:p-3 md:pl-0">
+              <div data-view={view} className={`fb-app-content relative h-full overflow-hidden md:rounded-[28px] md:bg-[color:var(--fb-surface-ghost)]/28 ${isLibraryView(view) ? "md:border md:border-fb-border-subtle/80" : ""}`}>
+                {archive.notice && !selected && (
+                  <div role="status" className="absolute left-1/2 top-5 z-[980] flex w-[min(90%,28rem)] -translate-x-1/2 items-center gap-3 rounded-xl bg-white p-3 text-sm shadow-fb-floating">
+                    {archive.notice}
+                    <Button size="sm" variant="ghost" onClick={() => archive.setNotice("")}>Lukk</Button>
+                  </div>
+                )}
+                {view !== "map" && (
+                  <div className="fb-mobile-control-surface">
+                    <div id="fb-mobile-page-controls" ref={setControls} />
+                    {dock}
+                  </div>
+                )}
+                {view === "map" ? (
+                  <Suspense fallback={<p role="status" className="p-6">Åpner kartet …</p>}>
+                    <ReaderMap key={focus.photo?.index ?? focus.layer ?? "all"} data={data} focus={focus} onSelect={select}
+                      expanded={filters} onExpand={showFilters} dock={dock} />
+                  </Suspense>
+                ) : view === "album" && archive.open ? (
+                  <ArchiveAlbum onLock={archive.lock} onRecheck={archive.refresh} onChange={go} onLogout={archive.logout} />
+                ) : view === "album" ? (
+                  <AlbumPage readOnly availableYears={[String(data.year)]} photos={photos}
+                    actions={signedIn ? <Button variant="outline" onClick={openArchive}>Hele arkivet</Button>
+                      : archive.session === "guest" && <Button variant="outline" onClick={archive.login}>Logg inn</Button>}
+                    isLoading={false} isLoadingMore={false} hasMore={false} loadFailed={false}
+                    onOpenPhoto={id => select(data.photos[Number(id)])}
+                    onScrollActivity={() => setSpinning(true)} onChangeLibraryView={go} />
+                ) : view === "orthophotos" ? (
+                  <OrthophotoPage overlays={data.overlays} onChangeLibraryView={go} onOpenInMap={layer => map({ layer })} />
+                ) : (
+                  <div className="absolute inset-0 overflow-y-auto bg-fb-surface-base px-3 pb-8 pt-4 sm:px-6 sm:pt-6">
+                    <PageShell maxWidth="wide" className="space-y-4 px-0 pb-4">
+                      <h1 className="py-1 text-xl font-semibold tracking-tight sm:text-2xl">Bibliotek</h1>
+                      <LibraryNavigation active={view} onChange={go} />
+                      <OrthoComparison analysis={data} />
+                      <h2 className="text-lg font-semibold">Enkeltbilder med analyser ({data.photos.length})</h2>
+                      <PhotoGrid photos={data.photos} onSelect={select} />
+                    </PageShell>
+                  </div>
+                )}
+              </div>
+            </SidebarInset>
           </div>
-        )}
-      </main>
+        </PageControlsContext.Provider>
+      </SidebarProvider>
       <Dialog open={!!selected} onOpenChange={open => { if (!open) select(null); }}>
-        {selected && (
-          <DialogContent className="max-h-[94dvh] max-w-5xl grid-cols-[minmax(0,1fr)] overflow-y-auto p-4 sm:p-6"
-            onKeyDown={event => {
-              if (event.key === "ArrowLeft") adjacent(-1);
-              if (event.key === "ArrowRight") adjacent(1);
-            }}>
-            <DialogTitle className="pr-9">{dayLabel(selected.day)} kl. {selected.clock}</DialogTitle>
-            <DialogDescription className="sr-only">Dronebilde, kameraets GPS-posisjon og målinger</DialogDescription>
-            <img src={selected.src} className="max-h-[54dvh] w-full rounded-lg bg-fb-surface-ghost object-contain"
-              alt={`Dronebilde ${selected.index + 1} fra ${dayLabel(selected.day)}`} />
-            <div className="flex items-center justify-between gap-1">
-              <Button variant="outline" disabled={selected.index === 0} onClick={() => adjacent(-1)}>Forrige</Button>
-              <span className="text-sm tabular-nums">{selected.index + 1} av {data.photos.length}</span>
-              <Button variant="outline" disabled={selected.index === data.photos.length - 1} onClick={() => adjacent(1)}>Neste</Button>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="tabular-nums">Dronens GPS · {Math.abs(selected.lat).toFixed(6)}° {selected.lat < 0 ? "S" : "N"},{" "}
-                {Math.abs(selected.lng).toFixed(6)}° {selected.lng < 0 ? "V" : "Ø"}</span>
-              <Button variant="secondary" onClick={() => map({ photo: selected })}><MapPin size={16} />Vis i kart</Button>
-            </div>
-            <PhotoDetails report={data.report} photo={selected} />
-          </DialogContent>
-        )}
+        {selected && <PhotoDialog photo={selected} data={data} onSelect={select} onMap={() => map({ photo: selected })}
+          onLogin={archive.session === "guest" ? archive.login : undefined}
+          onArchive={signedIn ? openArchive : undefined} notice={archive.notice} />}
       </Dialog>
     </div>
   );

@@ -3,12 +3,14 @@ import { ChevronDown, CloudSun, Flower2, Leaf, Snowflake, Sun } from "lucide-rea
 
 import { captureTimelineState, formatCaptureDate, type CaptureDate } from "@/lib/capture-timeline";
 import { Card, CardContent } from "@/components/ui/card";
+import { seasonFromCapturedDate } from "@/lib/season-theme";
 import { cn } from "@/lib/utils";
 
 type SeasonFilter = "all" | "spring" | "summer" | "autumn" | "winter";
 
 interface FilterPanelProps {
   mapTools?: ReactNode;
+  availableOnly?: boolean;
   selectedYear: string;
   selectedSeason: SeasonFilter;
   availableYears: string[];
@@ -43,6 +45,7 @@ const seasonButtons: Array<{
 
 export function FilterPanel({
   mapTools,
+  availableOnly = false,
   selectedYear,
   selectedSeason,
   availableYears,
@@ -69,13 +72,14 @@ export function FilterPanel({
   const timeline = useMemo(() => captureTimelineState(dates, selectedDate), [dates, selectedDate]);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
+  const summarySeason = availableOnly && selectedDate ? seasonFromCapturedDate(selectedDate) : selectedSeason;
   const seasonMeta = useMemo(() => {
-    if (selectedSeason === "spring") return { label: "Vår", Icon: Flower2 };
-    if (selectedSeason === "summer") return { label: "Sommer", Icon: Sun };
-    if (selectedSeason === "autumn") return { label: "Høst", Icon: Leaf };
-    if (selectedSeason === "winter") return { label: "Vinter", Icon: Snowflake };
+    if (summarySeason === "spring") return { label: "Vår", Icon: Flower2 };
+    if (summarySeason === "summer") return { label: "Sommer", Icon: Sun };
+    if (summarySeason === "autumn") return { label: "Høst", Icon: Leaf };
+    if (summarySeason === "winter") return { label: "Vinter", Icon: Snowflake };
     return { label: "Hele året", Icon: CloudSun };
-  }, [selectedSeason]);
+  }, [summarySeason]);
 
   const years = useMemo(() => ["all", ...availableYears], [availableYears]);
   const yearLabel = selectedYear === "all" ? "Alle" : selectedYear;
@@ -168,7 +172,7 @@ export function FilterPanel({
               <div className="fb-liquid-filter__panel max-h-[65dvh] overflow-y-auto px-4 pb-4 pt-2">
                 {mapTools && <div className="fb-mobile-map-tools" aria-label="Kartverktøy">{mapTools}</div>}
                 <div className="space-y-3">
-                  <div
+                  {(!availableOnly || availableYears.length > 1) && <div
                     className={cn(
                       "space-y-2 transition-[opacity,transform] duration-[var(--fb-motion-duration-large)] ease-[var(--fb-motion-easing-standard)]",
                       expanded ? "opacity-100" : "opacity-0",
@@ -196,7 +200,7 @@ export function FilterPanel({
                         );
                       })}
                     </div>
-                  </div>
+                  </div>}
 
                   <div
                     className={cn(
@@ -210,6 +214,7 @@ export function FilterPanel({
                       {seasonButtons.map((item) => {
                         const Icon = item.icon;
                         const disabled = item.key !== "all" && seasonCounts[item.key] === 0;
+                        if (availableOnly && disabled) return null;
                         const selected = selectedSeason === item.key;
                         return (
                           <button

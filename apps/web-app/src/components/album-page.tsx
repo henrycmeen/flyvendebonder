@@ -1,6 +1,6 @@
 import type { LibraryView } from "@/lib/library-view";
 import { LibraryNavigation } from "@/components/library-navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Loader2, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -14,23 +14,30 @@ import { monthToSeason, type SeasonFilter } from "@/lib/season-theme";
 import { cn } from "@/lib/utils";
 import type { PhotoFeature } from "@/types";
 
+export type AlbumPhoto = Pick<PhotoFeature, "id" | "title" | "captured_at" | "captured_date" | "thumbnail_url" | "image_url">
+  & Partial<Pick<PhotoFeature, "caption" | "tags" | "needs_manual_qc">>;
+
 interface AlbumPageProps {
+  readOnly?: boolean;
+  title?: string;
+  actions?: ReactNode;
+  onImageError?: () => void;
   onChangeLibraryView: (view: LibraryView) => void;
   availableYears: string[];
-  photos: PhotoFeature[];
+  photos: AlbumPhoto[];
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
   loadFailed: boolean;
-  onLoadMore: () => void;
-  onOpenPhoto: (photoId: string) => void;
+  onLoadMore?: () => void;
+  onOpenPhoto: (photoId: string, visible: AlbumPhoto[]) => void;
   onScrollActivity?: () => void;
 }
 
 interface AlbumGroup {
   key: string;
   label: string;
-  photos: PhotoFeature[];
+  photos: AlbumPhoto[];
 }
 
 const ALBUM_GRID_PRESET = { cols: 2, smCols: 3, lgCols: 3, xlCols: 4 } as const;
@@ -128,13 +135,17 @@ function parseAlbumQuery(value: string): {
   return { textTokens, yearTokens, seasonTokens };
 }
 
-function albumGroupKey(photo: PhotoFeature): string {
+function albumGroupKey(photo: AlbumPhoto): string {
   const dateParts = splitCapturedDate(photo.captured_date);
   if (!dateParts) return UNKNOWN_DATE_GROUP_KEY;
   return `${dateParts.year}-${dateParts.month}`;
 }
 
 export function AlbumPage({
+  readOnly = false,
+  title = "Bibliotek",
+  actions,
+  onImageError,
   availableYears,
   photos,
   isLoading,
@@ -174,14 +185,14 @@ export function AlbumPage({
       if (parsedQuery.textTokens.length === 0) return true;
 
       const haystack = normalizeSearchText(
-        [photo.title, photo.caption ?? "", photo.tags.join(" "), photo.captured_date].join(" "),
+        [photo.title, photo.caption ?? "", photo.tags?.join(" "), photo.captured_date].join(" "),
       );
       return parsedQuery.textTokens.every((token) => haystack.includes(token));
     });
   }, [parsedQuery, sortedPhotos, qualityFilter]);
 
   const groupedPhotos = useMemo<AlbumGroup[]>(() => {
-    const groups = new Map<string, PhotoFeature[]>();
+    const groups = new Map<string, AlbumPhoto[]>();
 
     filteredPhotos.forEach((photo) => {
       const key = groupBy === "day" && splitCapturedDate(photo.captured_date) ? photo.captured_date : albumGroupKey(photo);
@@ -215,7 +226,12 @@ export function AlbumPage({
 
   const hasActiveFilters = deferredSearchQuery.trim() !== "" || qualityFilter !== "all";
   const visibleSuggestions = isSearchFocused || hasActiveFilters;
-  const suggestedYears = visibleYears.slice(0, 4);
+  const suggestedYears = readOnly ? visibleYears : visibleYears.slice(0, 4);
+  const suggestedSeasons = useMemo(() => {
+    if (!readOnly) return SUGGESTED_SEASON_TOKENS;
+    const seasons = new Set<SeasonFilter>(photos.map(p => monthToSeason(p.captured_date.slice(5, 7))));
+    return SUGGESTED_SEASON_TOKENS.filter(({ token }) => seasons.has(SEASON_TOKEN_MAP[token.slice(1)]));
+  }, [photos, readOnly]);
 
   useEffect(() => {
     if (!hasMore || isLoading || isLoadingMore || loadFailed) return;
@@ -224,7 +240,7 @@ export function AlbumPage({
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          onLoadMore();
+          onLoadMore?.();
         }
       },
       { rootMargin: "240px 0px" },
@@ -266,9 +282,10 @@ export function AlbumPage({
           <div className="space-y-4 pb-4">
             <header className="flex items-center justify-between gap-3 py-1">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="text-xl font-semibold tracking-tight text-fb-text-primary sm:text-2xl">Bibliotek</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-fb-text-primary sm:text-2xl">{title}</h1>
                 <span className="text-xs text-fb-text-secondary" role="status" title={hasMore ? "Flere bilder lastes når du blar videre" : "Alle bilder er lastet"}>{filteredPhotos.length.toLocaleString("nb-NO")} av {photos.length.toLocaleString("nb-NO")} lastet</span>
               </div>
+              {actions}
             </header>
             <LibraryNavigation active="album" onChange={onChangeLibraryView} />
             <ResponsivePageControls active={hasActiveFilters}>
@@ -280,6 +297,7 @@ export function AlbumPage({
                     onChange={(event) => setSearchQuery(event.target.value)}
                     onFocus={() => setIsSearchFocused(true)}
                     onBlur={() => setIsSearchFocused(false)}
+                    autoComplete={readOnly ? "off" : undefined}
                     placeholder="Søk i bilder…"
                     className="rounded-xl border-transparent bg-fb-surface-ghost pl-9 shadow-none focus-visible:ring-1"
                     aria-label="Søk i mediebibliotek"
@@ -287,11 +305,11 @@ export function AlbumPage({
                 </div>
 
                 <div className="fb-album-options flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-xs text-fb-text-secondary">Kvalitet
+                  {!readOnly && <label className="flex items-center gap-2 text-xs text-fb-text-secondary">Kvalitet
                     <NativeSelect value={qualityFilter} onChange={(event) => setQualityFilter(event.target.value as typeof qualityFilter)}>
                       <option value="all">Alle bilder</option><option value="review">Må vurderes</option><option value="checked">Uten manuell QC</option>
                     </NativeSelect>
-                  </label>
+                  </label>}
                   <label className="flex items-center gap-2 text-xs text-fb-text-secondary">Sorter
                     <NativeSelect value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}>
                       <option value="newest">Nyeste først</option><option value="oldest">Eldste først</option>
@@ -308,7 +326,7 @@ export function AlbumPage({
                 {visibleSuggestions ? (
                   <div className="space-y-2 rounded-[20px] border border-fb-border-subtle bg-fb-surface-ghost/80 px-3 py-3">
                     <p className="text-xs text-fb-text-secondary">
-                      Velg år eller årstid:
+                      Velg år eller årstid
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {suggestedYears.map((year) => {
@@ -332,7 +350,7 @@ export function AlbumPage({
                           </button>
                         );
                       })}
-                      {SUGGESTED_SEASON_TOKENS.map(({ token, label }) => {
+                      {suggestedSeasons.map(({ token, label }) => {
                         const isActive = queryHasToken(token);
                         return (
                           <button
@@ -442,13 +460,14 @@ export function AlbumPage({
                       key={photo.id}
                       type="button"
                       className="group fb-album-photo overflow-hidden rounded-lg bg-fb-surface-ghost text-left transition-[transform,box-shadow,filter] duration-[var(--fb-motion-duration-micro)] ease-[var(--fb-motion-easing-standard)]"
-                      onClick={() => onOpenPhoto(photo.id)}
+                      onClick={() => onOpenPhoto(photo.id, filteredPhotos)}
                       aria-label={`Åpne ${photo.title || "foto"} i fullskjerm`}
                     >
                       {photo.thumbnail_url || photo.image_url ? (
                         <img
                           src={photo.thumbnail_url || photo.image_url || ""}
                           alt={photo.title || "Foto"}
+                          onError={onImageError}
                           loading="lazy"
                           decoding="async"
                           className="aspect-[4/3] w-full object-cover transition-transform duration-[var(--fb-motion-duration-small)] ease-[var(--fb-motion-easing-standard)] group-hover:scale-[1.02]"
