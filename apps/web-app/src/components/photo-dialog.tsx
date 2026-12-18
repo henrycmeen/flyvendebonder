@@ -28,9 +28,10 @@ interface Props {
 
 export function PhotoDialog({ photos, report, photo, onSelect, onMap, onLogin, onArchive, notice }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<Mode>("plain");
+  const [requestedMode, setMode] = useState<Mode>("plain");
   const [opacity, setOpacity] = useState(62);
   const [point, setPoint] = useState<Position | null>(null);
+  const mode = requestedMode === "area" && !("under" in photo) ? "plain" : requestedMode;
   const { day } = photo;
   const index = photos.indexOf(photo);
 
@@ -45,12 +46,12 @@ export function PhotoDialog({ photos, report, photo, onSelect, onMap, onLogin, o
   const picture = (
     <AnalysisImage src={photo.src} alt={`Dronebilde ${index + 1} fra ${dayLabel(day)}`}
       ratio={photo.width / photo.height} green={mode === "green"} opacity={opacity} point={point}>
-      {mode === "area" && (
+      {mode === "area" && "under" in photo && (
         <span className="measured-area">
           <span className="image-tag">Median {number(photo.green_percent)} %</span>
         </span>
       )}
-      {mode !== "plain" && <span className="image-tag image-rain"><RainLabel report={report} day={day} /></span>}
+      {mode !== "plain" && "under" in photo && <span className="image-tag image-rain"><RainLabel report={report} day={day} /></span>}
     </AnalysisImage>
   );
 
@@ -91,7 +92,7 @@ export function PhotoDialog({ photos, report, photo, onSelect, onMap, onLogin, o
               }}>{picture}</button>
           <div className="layer-tools">
             <div className="layer-picker" role="group" aria-label="Bildevisning">
-              {modes.map(([key, title, Icon]) => (
+              {modes.filter(([key]) => key !== "area" || "under" in photo).map(([key, title, Icon]) => (
                 <button key={key} type="button" aria-pressed={mode === key} onClick={() => { setPoint(null); setMode(key); }}>
                   <Icon size={16} aria-hidden />{title}
                 </button>
@@ -107,12 +108,17 @@ export function PhotoDialog({ photos, report, photo, onSelect, onMap, onLogin, o
           )}
           {mode === "area" && <p className="analysis-note">Rammen viser den midtre firedelen som ble målt i originalfilen.</p>}
         </div>
-        <PhotoDetails key={photo.src} photo={photo} report={report} gps={photo}>
+        {"under" in photo ? <PhotoDetails key={photo.src} photo={photo} report={report} gps={photo}>
           <Button variant="secondary" className="w-full" onClick={onMap}><MapPin size={16} />Vis kamera i kart</Button>
           {onLogin && <Button variant="ghost" onClick={onLogin}>Logg inn for hele arkivet</Button>}
           {onArchive && <Button variant="ghost" onClick={onArchive}>Åpne hele arkivet</Button>}
           {notice && <p role="status" className="analysis-note">{notice}</p>}
-        </PhotoDetails>
+        </PhotoDetails> : (
+          <div className="space-y-3 text-sm">
+            <p>Dronens GPS · {photo.lat.toFixed(6)}° N, {photo.lng.toFixed(6)}° Ø</p>
+            <Button variant="secondary" onClick={onMap}><MapPin size={16} />Vis kamera i kart</Button>
+          </div>
+        )}
       </div>
     </DialogContent>
   );

@@ -75,11 +75,11 @@ export function ReaderMap({ data, focus, onSelect, expanded, onExpand, dock }: M
   const [day, setDay] = useState<string | undefined>(() =>
     focus.photo?.day ?? data.overlays.find(o => o.id === focus.layer)?.capturedDate ??
     [...data.photos.map(photo => photo.day), ...data.overlays.map(item => item.capturedDate)].sort().at(-1));
-  const [year, setYear] = useState(String(data.year));
+  const [year, setYear] = useState(day?.slice(0, 4) ?? "all");
   const [season, setSeason] = useState<SeasonFilter>("all");
   const [layer, setLayer] = useState(focus.layer ?? "");
   const [points, setPoints] = useState(true);
-  const [background, setBackground] = useState(0);
+  const [background, setBackground] = useState(1);
   const [hover, setHover] = useState<PublishedPhoto | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const tools = useRef<HTMLDivElement>(null);
@@ -90,15 +90,19 @@ export function ReaderMap({ data, focus, onSelect, expanded, onExpand, dock }: M
     for (const photo of data.photos) counts.set(photo.day, (counts.get(photo.day) ?? 0) + 1);
     return Array.from(counts, ([date, count], index) => ({ date, count, index }));
   }, [data]);
+  const yearDays = days.filter(item => year === "all" || item.date.startsWith(year));
   const seasonCounts = { spring: 0, summer: 0, autumn: 0, winter: 0 };
-  for (const entry of days) seasonCounts[monthToSeason(entry.date.slice(5, 7))]++;
-  const dates = days.filter(item => season === "all" || seasonFromCapturedDate(item.date) === season);
-  const photos = useMemo(() => data.photos.filter(p => day ? p.day === day : season === "all" || seasonFromCapturedDate(p.day) === season),
-    [data, day, season]);
-  const overlays = useMemo(() => sortOrthophotoOverlaysForDisplay(data.overlays.filter(o =>
-    day ? o.capturedDate === day : season === "all" || seasonFromCapturedDate(o.capturedDate) === season)), [data, day, season]);
-  const focusPhoto = focus.photo?.day === day && !layer ? focus.photo : undefined;
-  const outside = focusPhoto && !overlays.some(item => boundsFor(item).contains([focusPhoto.lat, focusPhoto.lng]));
+  for (const entry of yearDays) seasonCounts[monthToSeason(entry.date.slice(5, 7))]++;
+  const dates = yearDays.filter(item => season === "all" || seasonFromCapturedDate(item.date) === season);
+  const visibleDates = useMemo(() => new Set(days.filter(item =>
+    day ? item.date === day : (year === "all" || item.date.startsWith(year)) &&
+      (season === "all" || seasonFromCapturedDate(item.date) === season)
+  ).map(item => item.date)), [days, day, year, season]);
+  const photos = useMemo(() => data.photos.filter(p => visibleDates.has(p.day)), [data, visibleDates]);
+  const overlays = useMemo(() => sortOrthophotoOverlaysForDisplay(
+    data.overlays.filter(o => visibleDates.has(o.capturedDate))), [data, visibleDates]);
+  const focusPhoto = focus.photo && focus.photo.day === day && !layer ? focus.photo : undefined;
+  const outside = focusPhoto && overlays.length > 0 && !overlays.some(item => boundsFor(item).contains([focusPhoto.lat, focusPhoto.lng]));
   const showAll = () => {
     setLayer("");
     setDay(undefined);
@@ -221,7 +225,7 @@ export function ReaderMap({ data, focus, onSelect, expanded, onExpand, dock }: M
               onChange={event => setBackground(Number(event.target.value))}>
               <option value={0}>Kun egne ortofoto</option><option value={1}>Kart · OSM</option><option value={2}>Satellitt · Esri</option>
             </NativeSelect>
-            <p className="text-xs text-fb-text-secondary">OSM og Esri får vite hvilket kartutsnitt du ser når du velger et av dem.</p>
+            <p className="text-xs text-fb-text-secondary">Valgt kartleverandør ser kartutsnittet. Velg «Kun egne ortofoto» for å slå av bakgrunnskartet.</p>
           </>}
           <p className="text-xs leading-relaxed text-fb-text-secondary">GPS viser hvor dronen var ved opptak.</p>
           {selected?.reading && <PreviewDetails reading={selected.reading} />}
@@ -233,9 +237,9 @@ export function ReaderMap({ data, focus, onSelect, expanded, onExpand, dock }: M
     <>
       <div className="fb-mobile-control-surface">
         <FilterPanel availableOnly mapTools={mobile ? mapTools : undefined} expanded={expanded} onExpandedChange={onExpand}
-          dates={dates} selectedDate={day} dayScope={day ? "selected" : "all"} availableYears={[String(data.year)]}
+          dates={dates} selectedDate={day} dayScope={day ? "selected" : "all"} availableYears={data.years}
           selectedYear={year} selectedSeason={season} seasonCounts={seasonCounts}
-          onYearChange={value => { setYear(value); showAll(); }}
+          onYearChange={value => { setYear(value); setSeason("all"); showAll(); }}
           onSeasonChange={value => { setSeason(value); showAll(); }}
           onSelectIndex={index => { setDay(days[index].date); setLayer(""); }}
           onDayScopeChange={showAll} />
