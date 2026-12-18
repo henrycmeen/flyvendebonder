@@ -59,7 +59,7 @@ def verify(origin: str, sha: str):
             request(path, statuses=(403, 404), limit=2048)
         catalog = "/api/v1/published/library.json"
         report = json.loads(request(catalog))
-        require(set(report) == {"year", "images", "captures", "overlays", "report"}, "katalog")
+        require(set(report) - {"history"} == {"year", "images", "captures", "overlays", "report"}, "katalog")
         for verb in ("POST", "PUT", "PATCH", "DELETE"):
             # This is a static GET-only document. Never address an actual mutation endpoint.
             request(catalog, method=verb, statuses=(405,), limit=2048)
@@ -71,7 +71,10 @@ def verify(origin: str, sha: str):
         require(pair["first"]["day"] < pair["second"]["day"], "datopar")
         require(entries and len(entries) == len(readings) and report["overlays"], "antall")
         require(all(set(p) == {"lat", "lng", "src", "thumb"} for p in entries), "GPS-felter")
-        images = [entries[0]["thumb"], entries[-1]["src"], *report["images"].values(),
+        history = report.get("history", [])
+        require(all(set(p) == {"day", "clock", "width", "height", "src", "thumb", "lat", "lng"}
+                    and int(p["day"][:4]) < report["year"] for p in history), "historikk")
+        images = [p[k] for p in history[:1] for k in ("thumb", "src")] + [entries[0]["thumb"], entries[-1]["src"], *report["images"].values(),
                   report["overlays"][0]["imageUrl"]]
         for path in images:
             match = re.fullmatch(r"/api/v1/published/images/([a-f0-9]{64})\.webp", path)

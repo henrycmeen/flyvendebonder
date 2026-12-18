@@ -5,9 +5,9 @@ Det gjelder også personer utenfor gården. En hemmelig lenke, robots-direktiver
 eller manglende treff i søkemotorer er ingen tilgangskontroll.
 
 Den offentlige inngangen viser kart, GPS for kameraet, bilder, ortofoto og
-målinger for én godkjent eiendom og ett år. Kartet viser i utgangspunktet
-bare egne bilder. Hvis besøkeren velger et eksternt bakgrunnskart, ber
-nettleseren kartleverandøren om fliser for det synlige området.
+målinger for én godkjent eiendom. Historiske visningskopier har egen tidslinje
+i samme katalog. Kartet starter med OpenStreetMap, som mottar forespørsler
+for det synlige området. «Kun egne ortofoto» slår av bakgrunnskartet.
 
 ## Skillet mellom leser og eier
 
@@ -18,7 +18,7 @@ nettleseren kartleverandøren om fliser for det synlige området.
   helsesjekken videre til en fast sti på lokal backend. Caddy avviser valg av
   bruker, år, gård eller fil via API-parametere. Ingen annen API-rute skal
   videresendes fra disse vertene.
-- Appens interne pilot, eierverktøy, originaler, profil, historikk, manuelle
+- Appens interne pilot, eierverktøy, originaler, profil, endringshistorikk, manuelle
   funn og private bibliotekkatalog ligger utenfor leserens røtter. MCP har
   ingen rute på webserveren. Den ordinære klienten bygges fortsatt separat.
   Ikke videresend en åpen eierpilot til internett.
@@ -85,3 +85,12 @@ restriktive regler. Ved første utrulling uten en tidligere sikker leseutgave
 skal berørte data stenges inntil de er kontrollert. Ikke gjenåpne en generell
 API-proxy eller eldre eierklient på offentlig nett som del av tilbakeføring.
 En innholdsoppdatering trenger ingen endring i innlogging eller offentlig kode.
+
+## Historiske fotodatoer
+
+Kjør `scripts/publish-history.py DATABASE STORAGE BASE OUTPUT` med Pillow
+i et isolert miljø. BASE er den godkjente ettårsutgaven. Kontroller utvalget
+og gi deretter samme kommando kontrollsummen som femte argument for å skrive
+en ny pakke utenfor webroten. Kun eldre opptak legges til. Kontroller at
+eiendom og antall stemmer med godkjenningen før bytte. Historiske foto
+har egen GPS og RGB-visning. Analysegrunnlaget for basisåret endres ikke.

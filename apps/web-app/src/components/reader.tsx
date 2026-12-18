@@ -62,6 +62,7 @@ function Library({ data }: { data: ReaderData }) {
   const [filters, showFilters] = useState(false);
   const [controls, setControls] = useState<HTMLElement | null>(null);
   const [spinning, setSpinning] = useState(false);
+  const analyzed = useMemo(() => data.photos.filter(photo => "under" in photo), [data]);
   const photos = useMemo(() => data.photos.map(photo => ({
     id: String(photo.index), captured_date: photo.day, captured_at: photo.day + "T" + photo.clock,
     title: `Bilde ${photo.index + 1}, ${dayLabel(photo.day)} kl. ${photo.clock}`,
@@ -140,7 +141,7 @@ function Library({ data }: { data: ReaderData }) {
                 ) : view === "album" && archive.open ? (
                   <ArchiveAlbum onLock={archive.lock} onRecheck={archive.refresh} onChange={go} onLogout={archive.logout} />
                 ) : view === "album" ? (
-                  <AlbumPage readOnly availableYears={[String(data.year)]} photos={photos}
+                  <AlbumPage readOnly availableYears={data.years} photos={photos}
                     actions={signedIn ? <Button variant="outline" onClick={openArchive}>Hele arkivet</Button>
                       : archive.session === "guest" && <Button variant="outline" onClick={archive.login}>Logg inn</Button>}
                     isLoading={false} isLoadingMore={false} hasMore={false} loadFailed={false}
@@ -157,8 +158,8 @@ function Library({ data }: { data: ReaderData }) {
                       <h1 className="py-1 text-xl font-semibold tracking-tight sm:text-2xl">Bibliotek</h1>
                       <LibraryNavigation active={view} onChange={go} />
                       <OrthoComparison analysis={data} />
-                      <h2 className="text-lg font-semibold">Enkeltbilder med analyser ({data.photos.length})</h2>
-                      <PhotoGrid photos={data.photos} onSelect={select} />
+                      <h2 className="text-lg font-semibold">Enkeltbilder med analyser ({analyzed.length})</h2>
+                      <PhotoGrid photos={analyzed} onSelect={select} />
                     </PageShell>
                   </div>
                 )}
@@ -168,7 +169,7 @@ function Library({ data }: { data: ReaderData }) {
         </PageControlsContext.Provider>
       </SidebarProvider>
       <Dialog open={!!selected} onOpenChange={open => { if (!open) select(null); }}>
-        {selected && <PhotoDialog photo={selected} photos={view === "album" ? albumOrder : data.photos} report={data.report} onSelect={select} onMap={() => map({ photo: selected })}
+        {selected && <PhotoDialog photo={selected} photos={view === "album" ? albumOrder : view === "analysis" ? analyzed : data.photos} report={data.report} onSelect={select} onMap={() => map({ photo: selected })}
           onLogin={archive.session === "guest" ? archive.login : undefined}
           onArchive={signedIn ? openArchive : undefined} notice={archive.notice} />}
       </Dialog>
