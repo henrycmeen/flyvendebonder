@@ -16,7 +16,8 @@ const modes = [
 type Mode = (typeof modes)[number][0];
 
 interface Props {
-  data: ReaderData;
+  photos: PublishedPhoto[];
+  report: ReaderData["report"];
   photo: PublishedPhoto;
   onSelect: (photo: PublishedPhoto) => void;
   onMap: () => void;
@@ -25,12 +26,13 @@ interface Props {
   notice?: string;
 }
 
-export function PhotoDialog({ data: { photos, report }, photo, onSelect, onMap, onLogin, onArchive, notice }: Props) {
+export function PhotoDialog({ photos, report, photo, onSelect, onMap, onLogin, onArchive, notice }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>("plain");
   const [opacity, setOpacity] = useState(62);
   const [point, setPoint] = useState<Position | null>(null);
-  const { index, day } = photo;
+  const { day } = photo;
+  const index = photos.indexOf(photo);
 
   function adjacent(step: number) {
     const next = photos[index + step];

@@ -56,6 +56,7 @@ function Library({ data }: { data: ReaderData }) {
   const archive = useArchive();
   const { setOpen: setArchiveOpen } = archive;
   const [view, setView] = useState<ReaderView>(initialView);
+  const [albumOrder, setAlbumOrder] = useState<PublishedPhoto[]>([]);
   const [selected, select] = useState<PublishedPhoto | null>(null);
   const [focus, setFocus] = useState<{ layer?: string; photo?: PublishedPhoto }>({});
   const [filters, showFilters] = useState(false);
@@ -143,7 +144,10 @@ function Library({ data }: { data: ReaderData }) {
                     actions={signedIn ? <Button variant="outline" onClick={openArchive}>Hele arkivet</Button>
                       : archive.session === "guest" && <Button variant="outline" onClick={archive.login}>Logg inn</Button>}
                     isLoading={false} isLoadingMore={false} hasMore={false} loadFailed={false}
-                    onOpenPhoto={id => select(data.photos[Number(id)])}
+                    onOpenPhoto={(id, visible) => {
+                      setAlbumOrder(visible.map(item => data.photos[Number(item.id)]));
+                      select(data.photos[Number(id)]);
+                    }}
                     onScrollActivity={() => setSpinning(true)} onChangeLibraryView={go} />
                 ) : view === "orthophotos" ? (
                   <OrthophotoPage overlays={data.overlays} onChangeLibraryView={go} onOpenInMap={layer => map({ layer })} />
@@ -164,7 +168,7 @@ function Library({ data }: { data: ReaderData }) {
         </PageControlsContext.Provider>
       </SidebarProvider>
       <Dialog open={!!selected} onOpenChange={open => { if (!open) select(null); }}>
-        {selected && <PhotoDialog photo={selected} data={data} onSelect={select} onMap={() => map({ photo: selected })}
+        {selected && <PhotoDialog photo={selected} photos={view === "album" ? albumOrder : data.photos} report={data.report} onSelect={select} onMap={() => map({ photo: selected })}
           onLogin={archive.session === "guest" ? archive.login : undefined}
           onArchive={signedIn ? openArchive : undefined} notice={archive.notice} />}
       </Dialog>
