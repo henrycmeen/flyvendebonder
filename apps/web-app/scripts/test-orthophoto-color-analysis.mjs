@@ -9,6 +9,7 @@ const srcDir = path.join(process.cwd(), "src");
 const bundle = await build({
   stdin: {
     contents: `
+      export { cellSize, greenBreaks, greenColors, paintGreen } from "./src/lib/green-share.ts";
       export { matchesLibrary, sampleGround } from "./src/lib/library-analysis.ts";
       export {
         analyzeOrthophotoColorPixels,
@@ -35,6 +36,7 @@ const bundle = await build({
 
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`;
 const {
+  cellSize, greenBreaks, greenColors, paintGreen,
   matchesLibrary,
   sampleGround,
   analyzeOrthophotoColorPixels,
@@ -42,6 +44,32 @@ const {
   orthophotoBackendSampleToOutcome,
   projectLayerPointToImagePixel,
 } = await import(moduleUrl);
+
+// A dark green pixel and a bright red one contribute equally. Preserve holes within
+// a valid cell and don't sample the preceding cell at the partial bottom/right edge.
+{
+  const side = cellSize + 1;
+  const data = new Uint8ClampedArray(side * side * 4);
+  data.set([0, 10, 0, 255, 250, 0, 0, 255, 0, 0, 0, 255, 0, 255, 0, 15]);
+  data.set([68, 32, 0, 255], (side - 1) * 4);
+  data.set([1, 0, 0, 16], data.length - 4);
+  const painter = paintGreen({ data, width: side, height: side });
+  let next = painter.next();
+  while (!next.done) next = painter.next();
+  const { at } = next.value;
+  assert.equal(at({ x: 0, y: 0 }), 50);
+  assert.deepEqual([data[11], data[15]], [0, 0]);
+  assert.equal(at({ x: 2 / side, y: 0 }), null);
+  assert.equal(at({ x: 3 / side, y: 0 }), null);
+  assert.equal(at({ x: 0, y: 1 }), null);
+  assert.equal(at({ x: 1, y: 1 }), 0);
+  assert.equal(at({ x: -0.01, y: 1 }), null);
+  assert.equal(at({ x: 1, y: 0 }), greenBreaks[0]);
+  const rgb = offset => (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2];
+  assert.equal(rgb(0), greenColors.at(-1));
+  assert.equal(rgb((side - 1) * 4), greenColors[1]);
+  assert.equal(rgb(data.length - 4), greenColors[0]);
+}
 
 // Check a cropped grid with a missing cell, signed heights, and a base64 group boundary.
 const samples = {

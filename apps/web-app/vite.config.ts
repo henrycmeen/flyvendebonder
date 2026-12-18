@@ -23,7 +23,8 @@ export default defineConfig(({ mode }) => ({
       name: 'shared-icons',
       apply: 'build',
       buildStart() {
-        for (const fileName of sharedIcons) {
+        const icons = mode === 'reader' ? ['flyvendebonder-logo.svg'] : sharedIcons
+        for (const fileName of icons) {
           this.emitFile({ type: 'asset', fileName, source: readFileSync(path.resolve(__dirname, 'public', fileName)) })
         }
       },

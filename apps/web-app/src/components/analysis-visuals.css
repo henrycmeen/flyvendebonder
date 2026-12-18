@@ -1,0 +1,181 @@
+/* Layers share the image's intrinsic box, including during zoom and viewport changes. */
+.analysis-image {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #eef1ee;
+  color: var(--fb-text-primary);
+  box-shadow: inset 0 0 0 1px rgb(35 48 56 / 6%);
+}
+.analysis-image > img:first-child { display: block; width: 100%; height: auto; }
+.analysis-image > .image-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.analysis-image > canvas { image-rendering: pixelated; }
+.image-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 5px 9px;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 8px;
+  color: white;
+  background: rgb(19 36 33 / 87%);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.image-status { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.image-rain { top: 10px; left: 10px; }
+.image-point {
+  position: absolute;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #122822, 0 1px 6px #0006;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.measured-area {
+  position: absolute;
+  inset: 25%;
+  outline: 2px dashed white;
+  box-shadow: 0 0 0 100vmax rgb(6 23 19 / 34%), inset 0 0 0 1px #0003;
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  padding-bottom: 8px;
+}
+.analysis-dialog {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px 10px;
+  gap: 14px;
+  border-radius: 18px;
+}
+.analysis-dialog > button[aria-label="Lukk dialog"] { top: 16px; right: 18px; }
+.photo-layout { display: grid; grid-template-columns: minmax(0,1fr) 284px; gap: 14px 24px; }
+.photo-summary { display: grid; gap: 15px; align-content: start; font-size: 14px; }
+.photo-summary section + section { border-top: 1px solid var(--fb-border-subtle); padding-top: 13px; }
+.photo-summary h3, .analysis-details h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fb-text-primary);
+}
+.photo-summary h3 svg { color: #387567; }
+.analysis-details {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--fb-border-subtle);
+  font-size: 13px;
+  color: var(--fb-text-secondary);
+}
+.analysis-details summary { cursor: pointer; padding: 12px 0; font-weight: 500; color: var(--fb-text-primary); }
+.analysis-details p, .analysis-details h4 { margin-top: 8px; }
+.analysis-note, .rgb-legend, .layer-strength {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fb-text-secondary);
+}
+.photo-summary .analysis-note { margin-top: 6px; }
+.reading-stats, .reading-list, .rain-label { font-variant-numeric: tabular-nums; }
+.reading-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 8px;
+  margin-top: 10px;
+}
+.reading-stats dt, .reading-list dt { font-size: 13px; color: var(--fb-text-secondary); }
+.reading-stats dd { font-size: 24px; line-height: 1.3; font-weight: 600; letter-spacing: -0.03em; }
+.reading-stats small { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--fb-text-secondary); }
+.rain-stats dd { font-size: 18px; color: #215f86; }
+.rain-label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }
+.reading-list { font-size: 13px; color: var(--fb-text-primary); }
+.reading-list div { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; }
+.reading-list dd { text-align: right; font-weight: 500; }
+
+.layer-tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.layer-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f4f3;
+}
+.layer-picker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  color: #425650;
+  font-size: 13px;
+  font-weight: 500;
+}
+.layer-picker button:hover { background: #e5eae7; }
+.layer-picker button[aria-pressed=true] { color: #fff; background: #233e36; }
+.layer-strength { display: inline-flex; align-items: center; min-height: 38px; gap: 8px; }
+.layer-strength input { min-width: 60px; width: 110px; accent-color: #22694b; cursor: pointer; }
+.rgb-legend { max-width: 560px; font-variant-numeric: tabular-nums; }
+.rgb-legend strong { font-weight: 500; color: var(--fb-text-primary); }
+.rgb-ramp { display: flex; margin: 7px 0 22px; }
+.rgb-ramp > span { position: relative; flex: 1; height: 10px; }
+.rgb-ramp > span:first-child { border-radius: 5px 0 0 5px; }
+.rgb-ramp > span:last-child { border-radius: 0 5px 5px 0; }
+.rgb-ramp > span > span { position: absolute; left: 0; top: 13px; transform: translateX(-50%); }
+.rgb-legend { padding-bottom: 1px; }
+.comparison-stats { border-block: 1px solid var(--fb-border-subtle); padding-block: 12px; }
+.comparison-stats dd { font-size: 19px; }
+.analysis-dialog :is(button, input, summary):focus-visible,
+.layer-picker button:focus-visible { outline: 2px solid var(--fb-focus-ring); outline-offset: 2px; }
+
+@media (max-width: 940px) {
+  .photo-layout { grid-template-columns: minmax(0, 1fr); }
+  .photo-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-summary section:nth-child(2) { border: 0; padding-top: 0; }
+  .photo-summary > button { align-self: center; }
+}
+
+@media (max-width: 639px) {
+  .analysis-dialog { padding: 10px 12px 4px; gap: 10px; }
+  .analysis-dialog > button[aria-label="Lukk dialog"] { top: 10px; right: 8px; }
+  .photo-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .photo-summary section + section, .photo-summary section:nth-child(2) { border-top: 1px solid var(--fb-border-subtle); padding-top: 12px; }
+  .layer-picker { width: 100%; }
+  .layer-picker button { min-height: 40px; padding: 6px 8px; flex: 1 0 auto; }
+  .layer-strength { width: 100%; }
+  .layer-strength input { flex: 1; height: 32px; }
+  .comparison-stats { grid-auto-flow: row; grid-template-columns: repeat(2, 1fr); row-gap: 10px; }
+  .image-rain { top: 6px; left: 6px; padding: 3px 6px; }
+}
+
+@media (max-width: 410px) {
+  .layer-picker button svg { display: none; }
+  .layer-picker button { font-size: 12px; padding-inline: 5px; }
+  .rgb-legend, .rain-label { font-size: 11px; }
+}
+
+@media (max-width: 368px) {
+  .comparison-picker { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .comparison-picker button { grid-column: span 2; }
+  .comparison-picker button:nth-last-child(-n+2) { grid-column: span 3; }
+}
